@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PdfOpenError, type ExtractionEngine, type FileDates, type RawPath, type RawText } from './engine';
 import { sha256Hex } from './ingest';
 import { runPipeline } from './pipeline';
-import { summarize, type ChangeItem, type PageReport } from './report';
+import { scannedPages, summarize, type ChangeItem, type PageReport } from './report';
 
 // A stand-in engine: a "file" is JSON describing its pages. This keeps the
 // test about the pipeline; real PDFs are covered in src/engine.
@@ -15,6 +15,8 @@ interface FakePage {
   lines?: number[][];
   /** Things only the picture shows (an image, a fill): x, y, width, height. */
   inks?: number[][];
+  /** The page is a scan: a picture over all of it, `inks` on it, each pixel a little lighter or darker by chance. */
+  scan?: number;
 }
 
 const file = (name: string, pages: FakePage[], dates?: FileDates) => ({
@@ -62,7 +64,7 @@ function fakeEngine(log: string[] = []): ExtractionEngine {
           paths: (pages[i]!.lines ?? []).map(stroked),
           clips: [],
           unplacedTexts: 0,
-          images: [],
+          images: pages[i]!.scan === undefined ? [] : [{ x: 0, y: 0, width: pages[i]!.width, height: pages[i]!.height }],
         }),
         rasterize: async (region, width, height) => {
           // Black boxes on white: texts as their bounds, lines twice as thick as they are wide.
@@ -85,6 +87,13 @@ function fakeEngine(log: string[] = []): ExtractionEngine {
             box(Math.min(x0!, x1!) - by, Math.min(y0!, y1!) - by, Math.abs(x1! - x0!) + 2 * by, Math.abs(y1! - y0!) + 2 * by);
           }
           for (const [x, y, w, h] of page.inks ?? []) box(x!, y!, w!, h!);
+          if (page.scan !== undefined) {
+            let state = page.scan;
+            for (let i = 0; i < pixels.length; i++) {
+              state = (state * 1103515245 + 12345) % 2147483648;
+              pixels[i] = pixels[i]! * 0.85 + 20 + (state / 2147483648 - 0.5) * 100;
+            }
+          }
           log.push('rasterize');
           return pixels;
         },
@@ -809,6 +818,47 @@ describe('runPipeline', () => {
     });
   });
 
+  describe('of two scans', { timeout: 60_000 }, () => {
+    const PAGE = { width: 480, height: 640 };
+    /** Lines of words, as boxes; `seed`: which text. */
+    const words = (seed: number) => {
+      let state = seed * 7919;
+      const next = () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const inks: number[][] = [];
+      for (let y = 60; y < 580; y += 16) for (let x = 60; x < 410; ) {
+        const width = 2 + next() * 5;
+        inks.push([x, y + next() * 4, width, 2 + next() * 4]);
+        x += width + 2 + next() * 5;
+      }
+      return inks;
+    };
+    const stamp = [[200, 300, 60, 4], [200, 340, 60, 4], [200, 304, 4, 36], [256, 304, 4, 36]];
+    const moved = (inks: number[][], by: number) => inks.map(([x, y, ...size]) => [x! + by, y! + by, ...size]);
+    const compared = async (old: number[][], now: number[][]) =>
+      runPipeline(file('a.pdf', [{ ...PAGE, texts: [], inks: old, scan: 1 }]), file('b.pdf', [{ ...PAGE, texts: [], inks: now, scan: 2 }]), deps());
+
+    it('tells the block that only one of them has, as something added, and how one lies on the other', async () => {
+      const blank = (inks: number[][]) => inks.filter(([x, y]) => x! < 185 || x! > 275 || y! < 285 || y! > 355);
+      const report = await compared(blank(words(1)), [...moved(blank(words(1)), 6), ...stamp]);
+      expect(report.items.map(({ kind, target }) => [kind, target])).toEqual([['added', 'region']]);
+      const [{ oldBox, newBox }] = report.items as [ChangeItem];
+      expect(oldBox).toBeNull();
+      expect(Math.abs(newBox!.x - 200) + Math.abs(newBox!.y - 300)).toBeLessThan(4);
+      expect(summarize(report.items)).toEqual({ changes: 1, unexplained: 0, moved: 0 });
+      expect(report.pages[0]!.scan).toMatchObject({ laid: true });
+      expect(report.pages[0]!.residual!.unexplained).toBe(0);
+      expect(report.pages[0]!.transform.dx).toBeCloseTo(6, 0);
+      expect(scannedPages(report)).toEqual({ laid: { old: [], new: [0] }, others: { old: [], new: [] } });
+    });
+
+    it('has one item for pages that are not alike, and no number for it', async () => {
+      const report = await compared(words(1), words(2));
+      expect(report.items.map(({ kind, target }) => [kind, target])).toEqual([['unexplained', 'page']]);
+      expect(summarize(report.items)).toEqual({ changes: 0, unexplained: 0, moved: 0 });
+      expect(scannedPages(report)).toEqual({ laid: { old: [], new: [] }, others: { old: [], new: [0] } });
+    });
+  });
+
   it('lets the reported changes account for their own pixels', async () => {
     const report = await runPipeline(
       file('a.pdf', [{ ...A3, texts: [...frame, ['910', 500, 400], ['OLD', 700, 200]], lines: [[100, 100, 300, 100]] }]),
@@ -915,5 +965,54 @@ describe('sha256Hex', () => {
     expect(await sha256Hex(new TextEncoder().encode('abc'))).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
+  });
+});
+
+describe('a version that is several files', () => {
+  /** A sheet with labels of its own; `extra`: one that is not on the other version. */
+  const sheet = (name: string, ...extra: string[]): FakePage => ({
+    width: 400,
+    height: 300,
+    texts: [['OFFICE', 300, 280], ...['a', 'b', 'c', 'd'].map((label, n): FakePage['texts'][number] => [`${name}-${label}`, 20, 40 + 30 * n]), ...extra.map((label, n): FakePage['texts'][number] => [label, 200, 40 + 30 * n])],
+  });
+  const several = (name: string, files: Record<string, FakePage[]>, log: string[] = []) => ({
+    name,
+    files: Object.entries(files).map(([own, pages]) => ({
+      name: own,
+      read: async () => {
+        log.push(own);
+        return file(own, pages).bytes;
+      },
+    })),
+  });
+  const run = (older: Parameters<typeof runPipeline>[0], newer: Parameters<typeof runPipeline>[1]) =>
+    runPipeline(older, newer, { engine: fakeEngine(), tool: { name: 't', version: '1' }, now: () => new Date(0) });
+
+  it('is compared as one, and finds what the same pages in one file have', async () => {
+    const [plan, roof] = [sheet('plan'), sheet('roof')];
+    const [plan2, roof2] = [sheet('plan', '910'), sheet('roof')];
+    const report = await run(several('旧図面', { 'A-1.pdf': [plan], 'A-2.pdf': [roof] }), several('新図面', { 'A-1.pdf': [plan2], 'A-2.pdf': [roof2] }));
+    const whole = await run(file('old.pdf', [plan, roof]), file('new.pdf', [plan2, roof2]));
+    expect(report.items).toEqual(whole.items);
+    expect(report.items.map(({ kind, newValue, page }) => [kind, newValue, page])).toEqual([['added', '910', 0]]);
+    expect(report.files.old).toMatchObject({ name: '旧図面', pageCount: 2, parts: [{ name: 'A-1.pdf', pageCount: 1 }, { name: 'A-2.pdf', pageCount: 1 }] });
+    expect(whole.files.old.parts).toBeUndefined();
+    // The same files in another order are the same version.
+    const turned = await run(several('旧図面', { 'A-2.pdf': [roof], 'A-1.pdf': [plan] }), file('new.pdf', [plan2, roof2]));
+    expect(turned.files.old.sha256).toBe(report.files.old.sha256);
+  });
+
+  it('takes a file taken out and one put in its place for two sheets, not for one drawn anew', async () => {
+    const [plan, gone, come, roof] = [sheet('plan'), sheet('stair'), sheet('garage'), sheet('roof')];
+    const report = await run(several('old', { a: [plan], b: [gone], d: [roof] }), several('new', { a: [plan], c: [come], d: [roof] }));
+    expect(report.pages.map(({ old, new: now }) => [old, now])).toEqual([[0, 0], [1, null], [null, 1], [2, 2]]);
+    // In one file, what is in the same place is taken for the same sheet.
+    const whole = await run(file('old', [plan, gone, roof]), file('new', [plan, come, roof]));
+    expect(whole.pages.map(({ old, new: now }) => [old, now])).toEqual([[0, 0], [1, 1], [2, 2]]);
+  });
+
+  it('closes what it opened where a file cannot be', async () => {
+    const locked = { name: 'new', files: [{ name: 'a', read: async () => new TextEncoder().encode('locked') }] };
+    await expect(run(several('old', { a: [sheet('plan')] }), locked)).rejects.toBeInstanceOf(PdfOpenError);
   });
 });

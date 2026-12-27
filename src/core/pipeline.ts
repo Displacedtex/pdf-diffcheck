@@ -6,7 +6,7 @@ import { diffText } from './diffText';
 import { compareFlow } from './flow/compare';
 import type { ExtractionDocument, ExtractionEngine, FileDates, PageContent } from './engine';
 import { IDENTITY, unionRect, type Rect, type Similarity, type Size } from './geometry';
-import { sha256Hex } from './ingest';
+import { sha256Hex, sha256OfSet } from './ingest';
 import { kindOfPage, pagesToLookAt, recognize, type FileLook } from './kind';
 import { languageOf, noLetters, tallyLetters } from './language';
 import { mistaken, type Saying } from './lettering';
@@ -34,9 +34,14 @@ import {
   type Registration,
 } from './registration';
 import { inReadingOrder } from './reading';
+import { mayBeSameSheet } from './files/arrange';
+import { inFile } from './files/place';
+import { Shelf, joinedExtraction, type PartInfo } from './files/shelf';
 import { takeRepeats, withRepeats, type Absorbed, type RepeatIndex } from './repeats';
 import { findResidual, rasterGrid, setOff } from './residual';
 import { withRoom } from './room';
+import { compareScans, type ScanComparison } from './scan/compare';
+import type { Laying } from './scan/lay';
 import { normalizeStrokes, type StrokeEntity } from './strokes';
 import { placeOf } from './tables/place';
 import { compareSheetTables, linesBeside, linesOfTables, readSheets, tablesOfSheets, textBeside, untold, withTitles } from './tables/sheet';
@@ -51,6 +56,7 @@ import {
   suggestedMode,
   type ChangeItem,
   type CompareMode,
+  type FilePart,
   type FileReport,
   type PageReport,
   type Recognized,
@@ -61,6 +67,14 @@ export interface PipelineFile {
   name: string;
   /** Ownership passes to the pipeline (the engine may transfer the buffer). */
   bytes: Uint8Array;
+}
+
+/** A version that is several files, in the order they are to be compared in (see files/arrange.ts). */
+export interface PipelineFiles {
+  /** What the version goes by. */
+  name: string;
+  /** Each is read when it is needed, more than once: every time a copy of its own. */
+  files: readonly { name: string; read(): Promise<Uint8Array> }[];
 }
 
 export interface PipelineDeps {
@@ -568,18 +582,23 @@ async function comparePage(
   rects.push(...cut.rects);
   for (const { pts, width } of cut.strokes) strokes.push({ pts, width, margin: pixel });
   const residual = findResidual(oldPixels, newPixels, grid, { rects, strokes, shifted }, params);
-  for (const region of residual.regions) {
+  // Two scans of a page differ all over: they are compared as what they are.
+  const share = { old: imageShare(oldContent.images, oldSize), new: imageShare(newContent.images, newSize) };
+  const isScan = (picture: number, texts: number) => picture >= params.scan.pictured && texts <= params.scan.maxTexts;
+  const compared =
+    residual.regions.length > 0 && isScan(share.old, allOldTexts.length) && isScan(share.new, allNewTexts.length)
+      ? compareScans(oldPixels, newPixels, grid, { old: registerRect(registration, { x: 0, y: 0, ...oldSize }), new: newSize }, params.scan)
+      : null;
+  const scan = compared && !compared.same ? compared : null;
+  const picture = { page: pageIndex, count: 1, oldValue: null, newValue: null, oldAttrs: null, newAttrs: null };
+  if (scan) drafts.push(...scanDrafts(scan, registration, oldSize, newSize).map((item) => ({ ...picture, ...item, review: unreviewed() })));
+  for (const region of scan ? [] : residual.regions) {
     drafts.push({
-      page: pageIndex,
+      ...picture,
       target: 'region',
       kind: 'unexplained',
-      count: 1,
-      oldValue: null,
-      newValue: null,
       oldBox: unregisterRect(layerAt({ registration, apart: placedApart }, 'new', region.box), region.box),
       newBox: region.box,
-      oldAttrs: null,
-      newAttrs: null,
       review: unreviewed(),
       at: region.box,
     });
@@ -600,13 +619,13 @@ async function comparePage(
     new: newPage,
     oldSize,
     newSize,
-    transform,
-    registration,
+    ...(scan?.laid ? laidAs(scan.laying, registration, newSize) : { transform, registration }),
     ...(placedApart.length > 0 ? { apart: placedApart } : {}),
     alignment: { method: alignment.method, anchors: alignment.anchors, inliers: alignment.inliers },
     textCount: { old: allOldTexts.length, new: allNewTexts.length },
     strokeCount: { old: oldStrokes.length, new: newStrokes.length },
-    imageShare: { old: imageShare(oldContent.images, oldSize), new: imageShare(newContent.images, newSize) },
+    imageShare: share,
+    ...(scan ? { scan: { laid: scan.laid, share: Math.round(scan.share * 100) / 100 } } : {}),
     pens: { ...strokeDiff.pens, widths: strokeDiff.pens.widths || unread.widths },
     throughText: strokeDiff.throughText,
     hidden: { old: oldVisible.hidden, new: newVisible.hidden },
@@ -615,7 +634,7 @@ async function comparePage(
       width: grid.width,
       height: grid.height,
       differing: residual.differing,
-      unexplained: residual.unexplained,
+      unexplained: scan ? 0 : residual.unexplained,
     },
   };
   // What the places on the two sheets are called.
@@ -642,6 +661,50 @@ async function comparePage(
     },
     texts: allNewTexts,
   };
+}
+
+/** What two scans of a page differ in, as items: each place where one has something of its own; or, of pages that are not alike, the page. */
+function scanDrafts(
+  { laid, laying, places }: Extract<ScanComparison, { same: false }>,
+  registration: Registration,
+  oldSize: Size,
+  newSize: Size,
+): Pick<Draft, 'target' | 'kind' | 'oldBox' | 'newBox' | 'at'>[] {
+  if (!laid) {
+    const page = { x: 0, y: 0, ...newSize };
+    return [{ target: 'page', kind: 'unexplained', oldBox: { x: 0, y: 0, ...oldSize }, newBox: page, at: page }];
+  }
+  return places.map(({ kind, box }) => {
+    const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]] as const;
+    const was = corners.map(([x, y]) => {
+      const at = onOldScan(laying, x, y);
+      return { ...at, width: 0, height: 0 };
+    });
+    return {
+      target: 'region' as const,
+      kind,
+      oldBox: kind === 'added' ? null : unregisterRect(registration, was.reduce(unionRect)),
+      newBox: kind === 'removed' ? null : box,
+      at: box,
+    };
+  });
+}
+
+/** Where a point of the new page is on the old scan. */
+const onOldScan = ([a, b, c, d, e, f]: Laying, x: number, y: number) => ({ x: a * x + b * y + c, y: d * x + e * y + f });
+
+/**
+ * How the old scan lies on the new one, as pages are shown on one another:
+ * its size, and where its middle is. What it is turned by, a degree at the
+ * most, is left out.
+ */
+function laidAs(laying: Laying, before: Registration, page: Size): Pick<PageReport, 'transform' | 'registration'> {
+  const [a, b, , d, e] = laying;
+  const at = { x: page.width / 2, y: page.height / 2 };
+  const middle = unregisterRect(before, { ...onOldScan(laying, at.x, at.y), width: 0, height: 0 });
+  const scale = meanScale(before) / Math.sqrt(Math.abs(a * e - b * d));
+  const transform = { scale, dx: at.x - middle.x * scale, dy: at.y - middle.y * scale };
+  return { transform, registration: uniform(transform) };
 }
 
 /** What AutoCAD noted of the letters on a sheet that was not taken for text. */
@@ -782,37 +845,89 @@ async function lookAtFile(
   return { look, surveyed };
 }
 
+/** What the report says of a version, and how to read it. */
+interface Opened {
+  info: Pick<FileReport, 'name' | 'sha256' | 'byteLength' | 'parts'>;
+  doc: ExtractionDocument;
+  /** The file each page is in: its name. */
+  fileOf: (page: number) => string;
+}
+
+/** How many files of a version that is several are kept open to read from. */
+const FILES_OPEN = 3;
+
+/** ingest: hashed first, because opening hands the bytes over to the engine. */
+async function openVersion(version: PipelineFile | PipelineFiles, engine: ExtractionEngine): Promise<Opened> {
+  if ('bytes' in version) {
+    const { name, bytes } = version;
+    const info = { name, sha256: await sha256Hex(bytes), byteLength: bytes.byteLength };
+    return { info, doc: await engine.open(bytes), fileOf: () => name };
+  }
+  const { name, files } = version;
+  const shelf = new Shelf(files.map((file) => async () => engine.open(await file.read())), FILES_OPEN);
+  const infos: PartInfo[] = [];
+  const parts: FilePart[] = [];
+  try {
+    for (const [n, file] of files.entries()) {
+      const bytes = await file.read();
+      const [sha256, byteLength] = [await sha256Hex(bytes), bytes.byteLength];
+      const { pages, dates } = await shelf.use(n, (doc) => ({ pages: doc.pages, dates: doc.dates }));
+      infos.push({ pages, dates });
+      parts.push({ name: file.name, sha256, byteLength, pageCount: pages.length, ...dates });
+    }
+  } catch (error) {
+    await shelf.close();
+    throw error;
+  }
+  return {
+    info: {
+      name,
+      sha256: await sha256OfSet(parts),
+      byteLength: parts.reduce((sum, part) => sum + part.byteLength, 0),
+      parts,
+    },
+    doc: joinedExtraction(infos, shelf),
+    fileOf: (page) => inFile({ name, parts }, page).name,
+  };
+}
+
+/** Which pages of the two versions are of files that belong together; undefined where neither version is several files. */
+function sameSheetIn(older: Opened, newer: Opened, signatures: { old: readonly PageSignature[]; new: readonly PageSignature[] }, params: PipelineParams) {
+  if (!older.info.parts && !newer.info.parts) return undefined;
+  const setOf = ({ info, doc }: Opened, all: readonly PageSignature[]) => {
+    let at = 0;
+    return (info.parts ?? [{ name: info.name, pageCount: doc.pages.length }]).map(({ name, pageCount }) => ({ name, pages: all.slice(at, (at += pageCount)) }));
+  };
+  return mayBeSameSheet(setOf(older, signatures.old), setOf(newer, signatures.new), params.pairing);
+}
+
 /**
  * ingest → pair the pages → extract → visibility → normalize → align → diff →
  * residual → report, for two files. As flowing text (`deps.mode`): ingest →
  * extract → visibility → furniture → stream → diff → moves → sentences →
  * report; see flow/compare.ts.
+ * A version may be several files: they are read as one, and nothing after
+ * ingest knows of it but what pairs the pages and names the sheets.
  * Pure apart from the injected engine and clock; runs in a Worker and in Node.
  */
 export async function runPipeline(
-  older: PipelineFile,
-  newer: PipelineFile,
+  older: PipelineFile | PipelineFiles,
+  newer: PipelineFile | PipelineFiles,
   deps: PipelineDeps,
   hooks: PipelineHooks = {},
 ): Promise<Report> {
   const params = deps.params ?? DEFAULT_PARAMS;
 
-  // ingest: hash first, because opening hands the bytes over to the engine.
-  const [oldInfo, newInfo] = await Promise.all(
-    [older, newer].map(async (file) => ({
-      name: file.name,
-      sha256: await sha256Hex(file.bytes),
-      byteLength: file.bytes.byteLength,
-    })),
-  );
-  const oldDoc = await deps.engine.open(older.bytes);
-  let newDoc: ExtractionDocument;
+  const oldOpen = await openVersion(older, deps.engine);
+  let newOpen: Opened;
   try {
-    newDoc = await deps.engine.open(newer.bytes);
+    newOpen = await openVersion(newer, deps.engine);
   } catch (error) {
-    await oldDoc.close();
+    await oldOpen.doc.close();
     throw error;
   }
+  const { info: oldInfo, doc: oldDoc } = oldOpen;
+  const { info: newInfo, doc: newDoc } = newOpen;
 
   try {
     const head = {
@@ -822,7 +937,7 @@ export async function runPipeline(
       params,
     } as const;
     const fileReport = (info: typeof oldInfo, doc: ExtractionDocument, imageOnly: boolean): FileReport => ({
-      ...info!,
+      ...info,
       pageCount: doc.pages.length,
       created: doc.dates.created,
       modified: doc.dates.modified,
@@ -878,7 +993,12 @@ export async function runPipeline(
     // Which page is which: by what is on them, since a revised set of sheets
     // seldom keeps every sheet at its old page number.
     const [oldSurvey, newSurvey] = await Promise.all([surveyPages(oldDoc, params, looked?.old), surveyPages(newDoc, params, looked?.new)]);
-    const pairs = pairPagesByContent(oldSurvey.signatures, newSurvey.signatures, params.pairing);
+    const pairs = pairPagesByContent(
+      oldSurvey.signatures,
+      newSurvey.signatures,
+      params.pairing,
+      sameSheetIn(oldOpen, newOpen, { old: oldSurvey.signatures, new: newSurvey.signatures }, params),
+    );
     hooks.onStart?.(pairs);
 
     const pages: PageReport[] = [];
@@ -969,7 +1089,7 @@ export async function runPipeline(
     }
 
     // What each sheet is called on its own paper: known only now, with every sheet of both files read.
-    const names = { old: sheetNames(looks.old, oldInfo!.name), new: sheetNames(looks.new, newInfo!.name) };
+    const names = { old: sheetNames(looks.old, oldOpen.fileOf), new: sheetNames(looks.new, newOpen.fileOf) };
     const named = pages.map((page): PageReport => {
       const [was, now] = [page.old === null ? null : names.old[page.old], page.new === null ? null : names.new[page.new]];
       return was || now ? { ...page, sheet: { ...(was ? { old: was } : {}), ...(now ? { new: now } : {}) } } : page;

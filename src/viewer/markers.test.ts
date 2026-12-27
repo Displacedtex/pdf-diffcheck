@@ -49,6 +49,12 @@ describe('markersFor', () => {
     expect(m).toMatchObject({ id: 'p1-1', kind: 'changed', box: box(100, 100, 40), label: '910' });
   });
 
+  it('covers nothing of two scans that are not alike', () => {
+    const whole = item({ target: 'page', kind: 'unexplained', oldValue: null, newValue: null });
+    expect(markersFor([whole], page(), 'new', show)).toEqual([]);
+    expect(cropMarks(whole, page(), 'new')).toEqual([]);
+  });
+
   it('…and with where that has room, and what of it differs, for where all of it has none', () => {
     const room = { box: box(100, 100, 40), free: [] };
     const part = (oldValue: string, newValue: string) => `${oldValue}/${newValue}`;

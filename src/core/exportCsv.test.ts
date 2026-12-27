@@ -7,6 +7,7 @@ const labels: CsvLabels = {
   kind: { added: '追加', removed: '削除', changed: '変更', moved: '移動のみ', unexplained: '未説明' },
   status: { unreviewed: '未確認', approved: '問題なし', rejected: '要対応', dismissed: '誤検出' },
   sheet: ['図番', '図名'],
+  files: ['旧ファイル', '新ファイル'],
   printed: ['旧の紙面ページ番号', '新の紙面ページ番号'],
   place: '位置',
   placeOf: ({ where }) => where?.figure ?? (where ? 'ページ右上' : ''),
@@ -15,7 +16,9 @@ const labels: CsvLabels = {
   markTurned: ({ turn, flipped }) => `${flipped ? '左右反転 ' : ''}${turn}°`,
   figure: (lines, texts) => `図（線分 ${lines}本、文字 ${texts}件）`,
   figureScaled: (percent) => `図の大きさ ${percent}%`,
+  region: '画像の一部',
   page: 'ページ',
+  otherScan: '全体が違う',
   movedText: '移動',
   apart: (kind) => `${kind}（内容は別）`,
   restyled: '書式変更',
@@ -141,6 +144,24 @@ describe('csvCell', () => {
 });
 
 describe('reportToCsv', () => {
+  it('names the file a change is in where a version is several, with the page there', () => {
+    const one = (name: string, pageCount: number) => ({ name, sha256: name, byteLength: 1, pageCount, created: null, modified: null });
+    const version = (name: string, ...parts: ReturnType<typeof one>[]) => ({ ...one(name, 0), imageOnly: false, parts });
+    const files = { old: version('旧', one('A-01.pdf', 1), one('A-02.pdf', 2)), new: version('新', one('A-01.pdf', 1), one('A-02 改.pdf', 2), one('A-03.pdf', 1)) };
+    const items = [
+      item({ id: 'a', page: 0, repeats: [2], oldValue: '1', newValue: '2' }),
+      item({ id: 'b', page: 2, oldValue: '3', newValue: '4' }),
+      item({ id: 'c', page: 3, kind: 'added', target: 'page' }),
+    ];
+    const rows = lines(reportToCsv({ files, items, pages: pages([0, 0], [1, 1], [2, 2], [null, 3]) }, labels));
+    expect(rows[0]!.startsWith('番号,旧ファイル,新ファイル,旧ページ,新ページ,種別')).toBe(true);
+    expect(rows.slice(1, 4).map((row) => row.split(',').slice(1, 5))).toEqual([
+      ['A-01.pdf / A-02.pdf 2', 'A-01.pdf / A-02 改.pdf 2', '', ''],
+      ['A-02.pdf', 'A-02 改.pdf', '2', '2'],
+      ['', 'A-03.pdf', '', '1'],
+    ]);
+  });
+
   it('starts with a byte order mark and the header, and ends each row with CRLF', () => {
     const csv = reportToCsv({ items: [], pages: [] }, labels);
     expect(csv.startsWith('﻿')).toBe(true);
@@ -585,6 +606,19 @@ describe('reportToCsv', () => {
       '5,1,1,追加,,ページ,未確認,',
       '6,1,1,移動のみ,線分 6,線分 6,未確認,',
     ]);
+  });
+
+  it('says on which side a block on a scan is, and of scans that are not alike that all differs', () => {
+    const scan = { oldValue: null, newValue: null } as const;
+    const csv = reportToCsv({
+      pages: same,
+      items: [
+        item({ ...scan, target: 'region', kind: 'added' }),
+        item({ ...scan, target: 'region', kind: 'changed' }),
+        item({ ...scan, target: 'page', kind: 'unexplained' }),
+      ],
+    }, labels);
+    expect(lines(csv).slice(1, 4)).toEqual(['1,1,1,全体が違う,ページ,ページ,未確認,', '2,1,1,追加,,画像の一部,未確認,', '3,1,1,変更,画像の一部,画像の一部,未確認,']);
   });
 
   it('writes a mark of the legend by all that the sheet says of it', () => {

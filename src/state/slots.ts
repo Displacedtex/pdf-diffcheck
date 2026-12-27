@@ -34,6 +34,8 @@ export type SlotsAction<TDoc> =
   | { type: 'start'; slot: SlotIndex; loadId: number; name: string; together?: number }
   | { type: 'loaded'; loadId: number; doc: TDoc }
   | { type: 'failed'; loadId: number; reason: OpenFailure }
+  /** Both at once, in their order: put in and looked at elsewhere (see stacks.ts). */
+  | { type: 'both'; old: { loadId: number; name: string; doc: TDoc }; new: { loadId: number; name: string; doc: TDoc } }
   | { type: 'swap' }
   /** The file of one slot taken out: the wrong one was put in. */
   | { type: 'remove'; slot: SlotIndex }
@@ -103,6 +105,8 @@ export function slotsReducer<TDoc>(
         name: s.name,
         reason: action.reason,
       }));
+    case 'both':
+      return { slots: [{ status: 'ready', ...action.old }, { status: 'ready', ...action.new }] };
     case 'swap':
       return { slots: [state.slots[1], state.slots[0]] };
     case 'remove': {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS } from './params';
 import type { ChangeItem, FileReport, PageReport, Report } from './report';
-import { matchRecord, readRecord } from './resume';
+import { matchRecord, readRecord, splitByRecord } from './resume';
 
 const page = (index: number, old: number | null = index, now: number | null = index): PageReport => ({
   index,
@@ -219,5 +219,31 @@ describe('the change history in a record', () => {
       expect(outcome.reviews.size).toBe(1);
       expect(outcome.histories.size).toBe(0);
     }
+  });
+});
+
+describe('versions that are several files', () => {
+  const part = (sha256: string) => ({ name: `${sha256}.pdf`, sha256, byteLength: 1, pageCount: 1, created: null, modified: null });
+  const files = (order: string[]) => ({
+    old: { ...file('old', 'set-old'), parts: order.map((n) => part(`o${n}`)) },
+    new: { ...file('new', 'set-new'), parts: order.map((n) => part(`n${n}`)) },
+  });
+  const marked = item({ id: 'p2-1', page: 1, review: { status: 'approved', note: 'ok' } });
+
+  it('finds its changes where the files stand in another order', () => {
+    const record = readRecord(JSON.stringify(report([marked], { files: files(['1', '2']) })))!;
+    expect(record.files.old.parts).toEqual([{ name: 'o1.pdf', sha256: 'o1', pageCount: 1 }, { name: 'o2.pdf', sha256: 'o2', pageCount: 1 }]);
+    // What was on the second sheet is on the first one now.
+    const now = report([item({ id: 'p1-1', page: 0 }), item({ id: 'p2-1', page: 1 })], { files: files(['2', '1']) });
+    const outcome = matchRecord(now, record);
+    expect(outcome.kind === 'applied' && [...outcome.reviews]).toEqual([['p1-1', { status: 'approved', note: 'ok' }]]);
+  });
+
+  it('puts each file to its version by what is in it', () => {
+    const record = readRecord(JSON.stringify(report([], { files: files(['1', '2']) })))!;
+    expect(splitByRecord(['n2', 'o1', 'n1', 'o2'], record)).toEqual({ old: [1, 3], new: [2, 0] });
+    expect(splitByRecord(['n2', 'o1', 'n1'], record)).toBeNull();
+    expect(splitByRecord(['n2', 'o1', 'n1', 'o2', 'x'], record)).toBeNull();
+    expect(splitByRecord(['aa', 'bb'], readRecord(JSON.stringify(report([])))!)).toBeNull();
   });
 });

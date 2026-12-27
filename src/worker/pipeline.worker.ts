@@ -3,10 +3,11 @@ import { OPS, PDFDateString, PDFWorker, getDocument } from 'pdfjs-dist';
 import parseWorkerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PdfOpenError } from '../core/engine';
 import { FlowTimeoutError } from '../core/flow/diff';
+import { orderOfFiles } from '../core/files/survey';
 import { runPipeline } from '../core/pipeline';
 import { createPdfjsExtractor } from '../engine/pdfjsExtractor';
 import { NoFilterFactory, OffscreenCanvasFactory } from '../engine/workerCanvas';
-import type { PipelineEvent, PipelineRequest } from './protocol';
+import type { ArrangeEvent, ArrangeRequest, PipelineEvent, PipelineInput, PipelineRequest } from './protocol';
 import { startWorker } from './spawn';
 
 // The whole comparison runs here, off the main thread: bytes in, Report out.
@@ -15,15 +16,17 @@ import { startWorker } from './spawn';
 
 declare const self: DedicatedWorkerGlobalScope;
 
-const send = (event: PipelineEvent) => self.postMessage(event);
+const send = (event: PipelineEvent | ArrangeEvent) => self.postMessage(event);
 
-self.onmessage = async ({ data }: MessageEvent<PipelineRequest>) => {
-  if (data.type !== 'run') return;
-  const asset = (dir: string) => new URL(`${dir}/`, data.assetBase).href;
+const reading = (file: File) => async () => new Uint8Array(await file.arrayBuffer());
 
-  const engine = createPdfjsExtractor({ getDocument, OPS, PDFDateString }, () => {
-    const parser = startWorker(parseWorkerSrc, import.meta.url);
-    const worker = PDFWorker.create({ port: parser });
+function engineFor(assetBase: string) {
+  const asset = (dir: string) => new URL(`${dir}/`, assetBase).href;
+  // Of a version that is several files, each is opened a few times over: a
+  // parser that is done with one takes the next. They end with this worker.
+  const idle: PDFWorker[] = [];
+  return createPdfjsExtractor({ getDocument, OPS, PDFDateString }, () => {
+    const worker = idle.pop() ?? PDFWorker.create({ port: startWorker(parseWorkerSrc, import.meta.url) });
     return {
       params: {
         worker,
@@ -42,19 +45,33 @@ self.onmessage = async ({ data }: MessageEvent<PipelineRequest>) => {
         FilterFactory: NoFilterFactory,
         disableFontFace: true,
       },
-      dispose: () => {
-        worker.destroy();
-        parser.terminate();
-      },
+      dispose: () => void idle.push(worker),
     };
   });
+}
 
+async function arrange(data: ArrangeRequest): Promise<void> {
+  const toRead = ({ file, pageCount }: ArrangeRequest['old'][number]) => ({ name: file.name, pageCount, read: reading(file) });
+  try {
+    const order = await orderOfFiles(data.old.map(toRead), data.new.map(toRead), engineFor(data.assetBase), (done, total) => send({ type: 'arranging', done, total }));
+    send({ type: 'arranged', order });
+  } catch (error) {
+    send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+const versionOf = (input: PipelineInput) =>
+  'bytes' in input ? input : { name: input.name, files: input.files.map((file) => ({ name: file.name, read: reading(file) })) };
+
+self.onmessage = async ({ data }: MessageEvent<PipelineRequest | ArrangeRequest>) => {
+  if (data.type === 'arrange') return arrange(data);
+  if (data.type !== 'run') return;
   try {
     const report = await runPipeline(
-      data.old,
-      data.new,
+      versionOf(data.old),
+      versionOf(data.new),
       {
-        engine,
+        engine: engineFor(data.assetBase),
         tool: { name: 'pdf-sabun', version: __APP_VERSION__ },
         now: () => new Date(),
         mode: data.mode,

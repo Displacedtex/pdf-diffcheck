@@ -163,6 +163,11 @@ describe('itemText', () => {
       itemText(item({ kind: 'unexplained', target: 'region', oldValue: null, newValue: null })),
     ).toBe('未説明の差分');
   });
+  it('says of scans which side has a block, or that the page is another', () => {
+    const texts = (['added', 'removed', 'changed'] as const).map((kind) => itemText(item({ kind, target: 'region', oldValue: null, newValue: null })));
+    expect(texts).toEqual(['追加された部分（スキャン）', '削除された部分（スキャン）', '変わった部分（スキャン）']);
+    expect(itemText(item({ kind: 'unexplained', target: 'page', oldValue: null, newValue: null }))).toBe('全体が違うページ（スキャン）');
+  });
   it('writes every change of a sentence of flowing text, one after the other', () => {
     const sentence = item({
       oldValue: '30日以内',

@@ -2,11 +2,13 @@ import { shortenLeaders } from './leaders';
 import { markNames } from './marks/name';
 import { numbersOf } from './notes/numbers';
 import { numberOrder } from './order';
+import { byFile, inFile } from './files/place';
 import { keyOf } from './tables/align';
 import {
   countedOn,
   isRestyled,
   isWhole,
+  isOtherScan,
   pageRuns,
   pagesOf,
   sheetOf,
@@ -38,6 +40,8 @@ export interface CsvLabels {
    * its number and its title…
    */
   sheet: readonly [number: string, title: string];
+  /** The headings of the columns that name the file a change is in, there where a version is several (see FileReport.parts). */
+  files: readonly [old: string, now: string];
   /** …and, there where pages without a title block have their number printed on them, that number in each file. */
   printed: readonly [old: string, now: string];
   /** Page by page: the heading of the column that says where on its sheet a change is, there where the report tells it of any… */
@@ -52,8 +56,12 @@ export interface CsvLabels {
   /** …for a figure as a whole; and how large it is now, of what it was (percent), in the column of `changes`. */
   figure: (lines: number, texts: number) => string;
   figureScaled: (percent: number) => string;
+  /** …for a block on a scan, whose words cannot be read. */
+  region: string;
   /** …and for a whole page. */
   page: string;
+  /** Two scans of pages that are not alike: the kind, in the place of 未説明. */
+  otherScan: string;
   /** Text that moved, where it is not "only moved": all of it in flowing text; a note or a table of a sheet whose contents changed too. */
   movedText: string;
   /** Page by page: …of which what changed in it is in lines of its own. */
@@ -181,7 +189,8 @@ function values(item: ChangeItem, labels: CsvLabels): [old: string, now: string]
     }
     return [item.oldValue ?? '', item.newValue ?? ''];
   }
-  if (item.target === 'region') return ['', ''];
+  // A block on a scan: which of the two has it.
+  if (item.target === 'region') return item.kind === 'unexplained' ? ['', ''] : [item.kind === 'added' ? '' : labels.region, item.kind === 'removed' ? '' : labels.region];
   if (item.known?.mark) return marksOf(item.known.mark, labels);
   const what = (count: number) => (item.figure ? labels.figure(count, item.figure.texts) : item.target === 'stroke' ? labels.strokes(count) : labels.page);
   return [item.kind === 'added' ? '' : what(item.oldCount ?? item.count), item.kind === 'removed' ? '' : what(item.count)];
@@ -236,7 +245,7 @@ function numberedKind(item: ChangeItem, labels: CsvLabels): string | null {
 function fixedKind(item: ChangeItem, labels: CsvLabels): string {
   const anew = numberedKind(item, labels);
   if (anew) return anew;
-  let kind = isRestyled(item) ? labels.restyled : item.relaid || item.table?.relaid ? labels.relaid : labels.kind[item.kind];
+  let kind = isOtherScan(item) ? labels.otherScan : isRestyled(item) ? labels.restyled : item.relaid || item.table?.relaid ? labels.relaid : labels.kind[item.kind];
   if (item.figure?.changed) kind = labels.apart(labels.movedText);
   if (item.kind === 'moved' && item.target !== 'stroke' && keyOf(item.oldValue ?? '') !== keyOf(item.newValue ?? '')) {
     kind = labels.apart(kind === labels.relaid ? kind : labels.movedText);
@@ -301,6 +310,11 @@ function flowKind(item: ChangeItem, labels: CsvLabels): string {
  * page leaves its column empty. The same change on several pages names every
  * page it is on in each file, in runs: 1–3・5.
  *
+ * Where a version is several files, two columns before those name the file,
+ * and the page is counted in it: that is the one whoever is handed the list
+ * opens. The same change in several files names each, with its pages where it
+ * has more than one, and leaves the page empty.
+ *
  * Page by page, after those two: what the sheet is called on its own paper,
  * there where any says it (see PageReport.sheet). A set of drawings has two
  * columns, the number and the title of the sheet, as the new file has them,
@@ -331,11 +345,12 @@ function flowKind(item: ChangeItem, labels: CsvLabels): string {
  * before the review: what it is, before, after, and who wrote it.
  */
 export function reportToCsv(
-  report: Pick<Report, 'items' | 'pages'> & Partial<Pick<Report, 'mode' | 'flow'>>,
+  report: Pick<Report, 'items' | 'pages'> & Partial<Pick<Report, 'mode' | 'flow' | 'files'>>,
   labels: CsvLabels,
   keep: (item: ChangeItem) => boolean = () => true,
 ): string {
   const flow = report.mode === 'flow';
+  const parts = report.files?.old.parts !== undefined || report.files?.new.parts !== undefined;
   const [no, oldPage, newPage, kind, oldValue, newValue, ...rest] = labels.header;
   // Flowing text has two columns more, after the two values: what changed in
   // them, and the sentence a change is in, without which a word or two put in
@@ -349,11 +364,14 @@ export function reportToCsv(
   // What the sheets are called on their own paper: which of these columns there are goes by the whole report too.
   const called = report.pages.map(sheetOf);
   const sheets = !flow && called.some((name) => name?.number !== undefined || name?.title !== undefined);
+  /** The number of a page in the file it is in. */
+  const pageOf = (side: 'old' | 'new', page: number) => (report.files ? inFile(report.files[side], page).page : page);
   // The number printed on a page says something where it is another than the page has in its file: a column of 1, 2, 3 beside the pages says nothing.
-  const differs = (printed: string | undefined, page: number | null) => printed !== undefined && printed !== String((page ?? -1) + 1);
+  const differs = (printed: string | undefined, page: number | null, side: 'old' | 'new') =>
+    printed !== undefined && page !== null && printed !== String(pageOf(side, page) + 1);
   const printed = flow
-    ? (['old', 'new'] as const).some((side) => report.flow?.[side].pages.some((page, index) => differs(page.printed, index)))
-    : report.pages.some((page) => differs(page.sheet?.old?.page, page.old) || differs(page.sheet?.new?.page, page.new));
+    ? (['old', 'new'] as const).some((side) => report.flow?.[side].pages.some((page, index) => differs(page.printed, index, side)))
+    : report.pages.some((page) => differs(page.sheet?.old?.page, page.old, 'old') || differs(page.sheet?.new?.page, page.new, 'new'));
   /** Flowing text: the number printed on the page of a file an item is at. */
   const printedAt = (side: 'old' | 'new', page: number | undefined) => (page === undefined ? '' : (report.flow?.[side].pages[page]?.printed ?? ''));
   /** Of the pages an item is on, what each has of something, once each: one value, or all of them as the pages are joined. */
@@ -369,6 +387,7 @@ export function reportToCsv(
   const beside = (what: string, where: string) => [...(saysWhat ? [what] : []), ...(saysWhere ? [where] : [])];
   const header = [
     no,
+    ...(parts ? labels.files : []),
     oldPage,
     newPage,
     ...(printed ? labels.printed : []),
@@ -383,21 +402,27 @@ export function reportToCsv(
     ...rest,
   ];
   const rows = [header.map(csvCell).join(',')];
-  const number = (index: number | null | undefined) => (index == null ? '' : String(index + 1));
-  /** Page by page: the pages of one file the item is on. */
-  const pagesIn = (item: ChangeItem, side: 'old' | 'new') => {
-    const numbers = sidePagesOf(item, report.pages)[side];
-    if (numbers.length <= 1) return number(numbers[0]);
-    const { runs } = pageRuns(numbers, Infinity);
-    return labels.pageRuns(runs.map(([first, last]) => (first === last ? `${first + 1}` : `${first + 1}–${last + 1}`)));
+  const runsOf = (numbers: readonly number[]) =>
+    labels.pageRuns(pageRuns(numbers, Infinity).runs.map(([first, last]) => (first === last ? `${first + 1}` : `${first + 1}–${last + 1}`)));
+  /** The pages of a version an item is on: the file they are in, where it is several, and their numbers there. */
+  const placed = (item: ChangeItem, side: 'old' | 'new'): { file: string; pages: string } => {
+    const whole = item.target === 'header' || item.target === 'footer';
+    const at = item[side === 'old' ? 'oldSpans' : 'newSpans']?.[0]?.page;
+    const numbers = !flow ? sidePagesOf(item, report.pages)[side] : whole || at === undefined ? [] : [at];
+    if (!report.files?.[side].parts) return { file: numbers.length > 0 ? (report.files?.[side].name ?? '') : '', pages: runsOf(numbers) };
+    const files = byFile(report.files[side], numbers);
+    if (files.length <= 1) return { file: files[0]?.name ?? '', pages: runsOf(files[0]?.pages ?? []) };
+    return { file: files.map(({ name, pages, only }) => (only ? name : `${name} ${runsOf(pages)}`)).join(' / '), pages: '' };
   };
   const write = (cells: string[]) => rows.push(cells.map(csvCell).join(','));
   numberOrder(report.items, report.mode).forEach((item, at) => {
     if (!keep(item)) return;
     const whole = item.target === 'header' || item.target === 'footer';
+    const [was, now] = [placed(item, 'old'), placed(item, 'new')];
     const pages = [
-      flow ? number(whole ? null : item.oldSpans?.[0]?.page) : pagesIn(item, 'old'),
-      flow ? number(whole ? null : item.newSpans?.[0]?.page) : pagesIn(item, 'new'),
+      ...(parts ? [was.file, now.file] : []),
+      was.pages,
+      now.pages,
       ...(flow && printed ? [printedAt('old', whole ? undefined : item.oldSpans?.[0]?.page), printedAt('new', whole ? undefined : item.newSpans?.[0]?.page)] : []),
       ...(flow ? [] : sheetCells(item)),
       ...(places ? [labels.placeOf(item)] : []),

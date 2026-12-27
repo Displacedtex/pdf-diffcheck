@@ -12,6 +12,9 @@ export type Resume =
   | { kind: 'notRecord'; name: string }
   | { kind: 'several' };
 
+/** It is of versions that were several files. */
+export const isOfSeveral = ({ files }: SavedRecord): boolean => files.old.parts !== undefined || files.new.parts !== undefined;
+
 /** What the list says of it (see matchRecord). */
 export type ResumeNote =
   | { kind: 'applied'; name: string; applied: number; written: number; missing: number; switched: boolean }

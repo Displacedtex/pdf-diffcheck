@@ -3,15 +3,19 @@ import { PdfOpenError, type PdfEngine } from './core/engine';
 import type { Palette } from './core/overlay';
 import { DEFAULT_PARAMS } from './core/params';
 import { swappedDates, type CompareMode } from './core/report';
-import { readRecord } from './core/resume';
+import { sha256Hex } from './core/ingest';
+import { readRecord, splitByRecord } from './core/resume';
 import { pdfjsEngine } from './engine/pdfjsEngine';
 import { LANGUAGE_TAGS, chooseLanguage, messages, withLanguage, type Language } from './i18n';
 import { keep, keptOf, type Kept } from './state/kept';
-import { inRecordOrder, isRecordFile, type Resume } from './state/resume';
+import { inRecordOrder, type Resume } from './state/resume';
 import { bothReady, initialSlots, orderingSlotsReducer, planDrop, type Slot, type SlotIndex } from './state/slots';
+import type { Group, Side } from './state/stacks';
+import { useStacks, type StackedVersion } from './state/useStacks';
 import { newerByName } from './core/fileOrder';
-import { DropPage, type Refusal } from './ui/DropPage';
+import { DropPage } from './ui/DropPage';
 import { ResultView, type LeftView, type LoadedPdf } from './ui/ResultView';
+import { apartFromRecords, readDropped } from './ui/dropped';
 import { NO_SETTINGS, type AiSettings } from './ui/useAi';
 import { PagingContext, choosePaging, withPaging, type Paging } from './ui/paging';
 import { PaletteContext, choosePalette, withPalette } from './ui/palette';
@@ -24,10 +28,16 @@ const engine: PdfEngine<HTMLCanvasElement> = pdfjsEngine;
 const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
 /** The same file as one that is being compared, put in once more. */
 const isCompared = (file: File, slots: readonly Slot<LoadedPdf>[]) =>
-  slots.some(({ status, ...slot }) => {
-    const other = status === 'ready' && 'doc' in slot ? slot.doc.file : null;
-    return other !== null && other.name === file.name && other.size === file.size && other.lastModified === file.lastModified;
-  });
+  slots.some(
+    (slot) =>
+      slot.status === 'ready' &&
+      slot.doc.files.some((other) => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified),
+  );
+/** The pile files are dragged over or dropped on, on the page for versions that are several files (see StackPanel). */
+const stackAt = (event: DragEvent): Side | null => {
+  const at = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-stack]') : null;
+  return (at?.dataset.stack as Side | undefined) ?? null;
+};
 
 /**
  * Two files dropped or chosen together come in the system's order, which says
@@ -48,12 +58,12 @@ const slotsReducer = orderingSlotsReducer<Doc>((first, second) => {
 export function App() {
   const [state, dispatch] = useReducer(slotsReducer, undefined, initialSlots<Doc>);
   const [dragging, setDragging] = useState(false);
-  /**
-   * The last files dropped that were not taken: more of them than there are
-   * free slots. The page says so, each time anew (`times`).
-   */
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const refuse = useCallback(() => setRefusal((last) => ({ times: (last?.times ?? 0) + 1 })), []);
+  /** The pile they are dragged over. */
+  const [over, setOver] = useState<Side | null>(null);
+  /** Each version is several files, and the page has a pile for each in place of the two slots. */
+  const [several, setSeveral] = useState(false);
+  const severalRef = useRef(several);
+  severalRef.current = several;
   // How to compare: as the files look ('auto', see core/kind.ts) until the
   // user says otherwise on the result page, or a record of an earlier review
   // does. Never remembered: the next two files are looked at afresh.
@@ -79,7 +89,7 @@ export function App() {
   /** The AI service its user filled in: kept for the next two files, and gone with the page. */
   const [aiSettings, setAiSettings] = useState<AiSettings>(NO_SETTINGS);
   /** Files dropped while two others are compared: what to do with them is asked first (see DropAsk). */
-  const [offered, setOffered] = useState<File[] | null>(null);
+  const [offered, setOffered] = useState<Group<File>[] | null>(null);
   const resumeRef = useRef(resume);
   resumeRef.current = resume;
   const [language, setLanguage] = useState<Language>(() =>
@@ -125,6 +135,8 @@ export function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const nextLoadId = useRef(1);
+  /** The file of each load: a slot has none until it is open. */
+  const loads = useRef(new Map<number, File>());
   /** Loads of files taken out before they were open: each is closed as it opens. */
   const dropped = useRef(new Set<number>());
 
@@ -133,20 +145,54 @@ export function App() {
   const comparingRef = useRef(comparing);
   comparingRef.current = comparing;
 
+  const piles = useStacks(
+    engine,
+    useCallback((versions: Record<Side, StackedVersion<HTMLCanvasElement>>) => {
+      const slot = ({ name, ...version }: StackedVersion<HTMLCanvasElement>) => ({
+        loadId: nextLoadId.current++,
+        name,
+        doc: { ...version, pages: version.display.pages },
+      });
+      dispatch({ type: 'both', old: slot(versions.old), new: slot(versions.new) });
+      setSeveral(false);
+    }, []),
+  );
+  const { add: addToPiles, put: putInPiles, clear: clearPiles } = piles;
+  // Once the result page has them, the piles are done with.
+  useEffect(() => {
+    if (comparing) clearPiles();
+  }, [comparing, clearPiles]);
+  /** To the piles, with what is in the slots; or back to two empty slots. */
+  const goSeveral = useCallback(
+    (next: boolean) => {
+      if (next) {
+        const { slots } = stateRef.current;
+        const inSlot = (slot: Slot<Doc>) => {
+          if (slot.status === 'loading') dropped.current.add(slot.loadId);
+          if (slot.status === 'ready') void slot.doc.display.close();
+          const file = slot.status === 'loading' || slot.status === 'ready' ? loads.current.get(slot.loadId) : undefined;
+          return file ? [file] : [];
+        };
+        putInPiles({ old: inSlot(slots[0]), new: inSlot(slots[1]) });
+        dispatch({ type: 'clear' });
+      } else clearPiles();
+      severalRef.current = next;
+      setSeveral(next);
+    },
+    [putInPiles, clearPiles],
+  );
+
   /** `ordered`: the files are in their order already, old first (see inRecordOrder). */
   const addFiles = useCallback((files: File[], ordered = false) => {
     const targets = planDrop(stateRef.current, files.length);
-    if (targets === null) {
-      refuse();
-      return;
-    }
-    setRefusal(null);
+    if (targets === null) return;
     // Both files at once: put in order once both are open (see slotsReducer).
     const together = targets.length === 2 && !ordered ? nextLoadId.current : undefined;
     targets.forEach((slot, i) => {
       const file = files[i];
       if (!file) return;
       const loadId = nextLoadId.current++;
+      loads.current.set(loadId, file);
       dispatch({ type: 'start', slot, loadId, name: file.name, together });
       file
         .arrayBuffer()
@@ -154,7 +200,7 @@ export function App() {
         .then(
           (display) => {
             if (dropped.current.delete(loadId)) void display.close();
-            else dispatch({ type: 'loaded', loadId, doc: { file, display, pages: display.pages } });
+            else dispatch({ type: 'loaded', loadId, doc: { files: [file], display, pages: display.pages } });
           },
           (error: unknown) => {
             if (dropped.current.delete(loadId)) return;
@@ -166,22 +212,24 @@ export function App() {
           },
         );
     });
-  }, [refuse]);
+  }, []);
 
   /**
-   * Files dropped or chosen. PDFs go into the slots. A record of an earlier
+   * Files dropped or chosen (`onto`: on or for one of the piles). PDFs go
+   * into the slots; more than fit there, or a folder, make each version
+   * several files, and go on the piles. A record of an earlier
    * review is kept, and says how to compare (as then); by the names of the files, it
    * also says which one is the old one, for two PDFs put in with it or after
    * it. Once the files are compared, only a record is taken as it comes; with
    * other PDFs it is asked whether to compare those instead.
    */
   const takeFiles = useCallback(
-    async (files: File[]) => {
-      const records = files.filter(isRecordFile);
-      const pdfs = files.filter((file) => !isRecordFile(file));
+    async (groups: readonly Group<File>[], onto: Side | null = null) => {
+      const { records, pdfs: found } = apartFromRecords(groups);
+      const pdfs = found.flatMap(({ files }) => files);
       const onResult = comparingRef.current;
       if (onResult && pdfs.some((file) => !isCompared(file, stateRef.current.slots))) {
-        setOffered(files);
+        setOffered([...groups]);
         return;
       }
       if (records.length > 1) {
@@ -204,11 +252,27 @@ export function App() {
         // What was said of a file put in before is about that file.
         setResume((last) => (last?.kind === 'record' ? last : null));
       }
-      if (onResult || pdfs.length === 0) return;
+      if (onResult || found.length === 0) return;
+      // Of versions that were several files, and all of them are here: each to its own.
+      if (record && onto === null && (record.files.old.parts || record.files.new.parts)) {
+        const hashes = await Promise.all(pdfs.map(async (pdf) => sha256Hex(new Uint8Array(await pdf.arrayBuffer()))));
+        const sides = splitByRecord(hashes, record);
+        if (sides) {
+          goSeveral(true);
+          putInPiles({ old: sides.old.map((n) => pdfs[n]!), new: sides.new.map((n) => pdfs[n]!) });
+          return;
+        }
+      }
+      const inFolders = found.some(({ folder }) => folder !== null);
+      if (!severalRef.current && (inFolders || planDrop(stateRef.current, pdfs.length) === null)) goSeveral(true);
+      if (severalRef.current) {
+        addToPiles(found, onto);
+        return;
+      }
       const ordered = record && inRecordOrder(pdfs, record);
       addFiles(ordered ?? pdfs, ordered !== null);
     },
-    [addFiles],
+    [addFiles, addToPiles, putInPiles, goSeveral],
   );
 
   // The whole window is the drop target. Always cancel the default, or the
@@ -223,19 +287,24 @@ export function App() {
     const onDragLeave = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
+      if (depth > 0) return;
+      setDragging(false);
+      setOver(null);
     };
     const onDragOver = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      setOver(stackAt(event));
     };
     const onDrop = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
       depth = 0;
       setDragging(false);
-      void takeFiles([...(event.dataTransfer?.files ?? [])]);
+      setOver(null);
+      const onto = stackAt(event);
+      void readDropped(event.dataTransfer).then((groups) => takeFiles(groups, onto));
     };
     window.addEventListener('dragenter', onDragEnter);
     window.addEventListener('dragleave', onDragLeave);
@@ -259,7 +328,6 @@ export function App() {
     if (current.status === 'loading') dropped.current.add(current.loadId);
     if (current.status === 'ready') void current.doc.display.close();
     dispatch({ type: 'remove', slot });
-    setRefusal(null);
     setKept(null);
   }, []);
 
@@ -270,18 +338,17 @@ export function App() {
     leaving.current = bothReady(stateRef.current)?.map((slot) => slot.doc) ?? [];
     dispatch({ type: 'clear' });
     setMode('auto');
-    setRefusal(null);
     setResume(null);
     setKept(null);
     setOffered(null);
   }, []);
   /** The files to compare instead, once the page of the last two is gone. */
-  const following = useRef<File[]>([]);
+  const following = useRef<Group<File>[]>([]);
   useEffect(() => {
     if (comparing) return;
     for (const doc of leaving.current.splice(0)) void doc.display.close();
-    const files = following.current.splice(0);
-    if (files.length > 0) void takeFiles(files);
+    const groups = following.current.splice(0);
+    if (groups.length > 0) void takeFiles(groups);
   }, [comparing]);
 
   // A new pair, or the same pair swapped, is a new comparison from scratch.
@@ -308,7 +375,7 @@ export function App() {
               other={mode === 'auto' ? undefined : keptOf(kept, pair, mode === 'flow' ? 'fixed' : 'flow')}
               onSwap={swap}
               onNew={startOver}
-              dropped={offered}
+              dropped={offered && apartFromRecords(offered).pdfs.flatMap(({ files }) => files)}
               onTakeDropped={() => {
                 following.current = offered ?? [];
                 startOver();
@@ -323,7 +390,9 @@ export function App() {
             <DropPage
               slots={state.slots}
               dragging={dragging}
-              refusal={refusal}
+              piles={several ? piles : null}
+              over={over}
+              onSeveral={goSeveral}
               resume={resume}
               onFiles={takeFiles}
               onSwap={swap}

@@ -305,6 +305,49 @@ export interface ResidualParams {
   maxRegions: number;
 }
 
+/** Two scans of a page (see scan/compare.ts). Lengths are in points. */
+export interface ScanParams {
+  /** A page whose pictures cover at least this share of it, in both files, may be a scan. */
+  pictured: number;
+  /** …with no more texts on it than this, as a stamp or a number put on a scan: a slide on a photograph is none. */
+  maxTexts: number;
+  /** …unless this share of what is on it is the same to the pixel: then it is one picture, and its pixels are compared. */
+  exact: number;
+  /** The pictures are compared at no more than this many pixels. */
+  maxPixels: number;
+  /** The old page lies on the new one where they have at least this share of what is on them in common. */
+  share: number;
+  /** Ink: this much darker than the paper around it (0…1)… */
+  dark: number;
+  /** …of which the other page has nothing near where it is no darker than this there… */
+  light: number;
+  /** …and this much lighter. */
+  darker: number;
+  /** Near: within this distance. */
+  near: number;
+  /** Paper that was not flat: what lies no further off than this, and is there but for less than the rest of this share, has only slipped. */
+  slip: number;
+  slipped: number;
+  /** Ink is counted in squares of this side; one is a part of a block where at least `cellPart` of its ink is on one page only. */
+  cell: number;
+  cellPart: number;
+  /** A block has at least this much ink (square points) and is at least this long: less is dust. */
+  ink: number;
+  side: number;
+  /** A block this near the edge of the sheet (a share of its length) is the edge of the paper… */
+  edge: number;
+  /** …and so is one so many times as long as wide beside all that both pages have. */
+  stripe: number;
+  /** …and longer than this share of the page. */
+  stripeLength: number;
+  /** Blocks closer than this are one place. */
+  join: number;
+  /** A page has no more places than this: where there are more, those further apart are joined. */
+  maxPlaces: number;
+  /** A place where one page has less than this share of what the other has is only taken out, or only put in. */
+  both: number;
+}
+
 /** The flowing-text comparison (reports, contracts, manuals). */
 export interface FlowParams {
   furniture: {
@@ -766,6 +809,7 @@ export interface PipelineParams {
   strokes: StrokeParams;
   pixel: PixelParams;
   residual: ResidualParams;
+  scan: ScanParams;
   flow: FlowParams;
   tables: TableParams;
   notes: NoteParams;
@@ -874,6 +918,29 @@ export const DEFAULT_PARAMS: PipelineParams = {
     regionGap: 6,
     minPixels: 4,
     maxRegions: 10,
+  },
+  scan: {
+    pictured: 0.5,
+    maxTexts: 20,
+    exact: 0.3,
+    maxPixels: 5_000_000,
+    share: 0.3,
+    dark: 0.35,
+    light: 0.3,
+    darker: 0.28,
+    near: 1,
+    slip: 4,
+    slipped: 0.8,
+    cell: 6,
+    cellPart: 0.12,
+    ink: 15,
+    side: 7,
+    edge: 0.015,
+    stripe: 6,
+    stripeLength: 0.03,
+    join: 10,
+    maxPlaces: 12,
+    both: 0.2,
   },
   flow: {
     furniture: {

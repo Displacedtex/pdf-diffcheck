@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ChangeItem, CompareMode, HistoryText } from '../core/report';
 import pipelineWorker from '../worker/pipeline.worker.ts?worker&url';
-import type { PipelineEvent, PipelineRequest } from '../worker/protocol';
+import type { PipelineEvent, PipelineInput, PipelineRequest } from '../worker/protocol';
 import { startWorker } from '../worker/spawn';
 import {
   EMPTY_COMPARISON,
@@ -15,6 +15,16 @@ import {
   writeHistory,
   type Comparison,
 } from './comparison';
+
+/** A version to compare: a file, or several under one name, in the order they are compared in. */
+export interface Version {
+  name: string;
+  files: readonly File[];
+}
+
+/** What the worker is sent for it: a single file read here, since the display engine took the first copy; several are read there, one by one. */
+const inputOf = async ({ name, files }: Version): Promise<PipelineInput> =>
+  files.length === 1 ? { name, bytes: new Uint8Array(await files[0]!.arrayBuffer()) } : { name, files };
 
 export interface ComparisonHandle {
   comparison: Comparison;
@@ -33,14 +43,14 @@ export interface ComparisonHandle {
 }
 
 /**
- * Runs the pipeline for two files in a worker and follows its progress.
+ * Runs the pipeline for two versions in a worker and follows its progress.
  * Starts as soon as it is given the files; a new pair, or the same pair
  * compared another way, starts over. `left`: what was left of this same
  * comparison on going to the other way of comparing the files, to go on
  * from. Done (or failed), it is taken as it is; else the files are compared
  * again, and its marks come back on their items as they come in.
  */
-export function useComparison(older: File, newer: File, mode: CompareMode | 'auto', left: Comparison | null = null): ComparisonHandle {
+export function useComparison(older: Version, newer: Version, mode: CompareMode | 'auto', left: Comparison | null = null): ComparisonHandle {
   // What was left when this began: not what is given later.
   const [from] = useState(left);
   const ended = from !== null && (from.report !== null || from.failed);
@@ -78,17 +88,10 @@ export function useComparison(older: File, newer: File, mode: CompareMode | 'aut
     };
     worker.onerror = fail;
 
-    // The files are read again here: the display engine took the first copy.
-    Promise.all([older.arrayBuffer(), newer.arrayBuffer()]).then(([oldBuffer, newBuffer]) => {
+    Promise.all([inputOf(older), inputOf(newer)]).then(([old, now]) => {
       if (!live) return;
-      const request: PipelineRequest = {
-        type: 'run',
-        old: { name: older.name, bytes: new Uint8Array(oldBuffer) },
-        new: { name: newer.name, bytes: new Uint8Array(newBuffer) },
-        mode,
-        assetBase: new URL('pdfjs/', document.baseURI).href,
-      };
-      worker.postMessage(request, [oldBuffer, newBuffer]);
+      const request: PipelineRequest = { type: 'run', old, new: now, mode, assetBase: new URL('pdfjs/', document.baseURI).href };
+      worker.postMessage(request, [old, now].flatMap((input) => ('bytes' in input ? [input.bytes.buffer] : [])));
     }, fail);
 
     return () => {

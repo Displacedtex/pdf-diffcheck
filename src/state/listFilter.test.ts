@@ -211,6 +211,13 @@ describe('facetCounts', () => {
     expect(counts.found).toBe(8);
   });
 
+  it('has two scans that are not alike among the pages, and among no kind of change', () => {
+    const scans = [item('s', 'unexplained', '', { target: 'page' })];
+    expect(facetCounts(scans, NO_FILTER, search)).toMatchObject({ kind: { unexplained: 0 }, target: { page: 1 }, found: 1 });
+    expect(filterItems(scans, only({ kind: 'unexplained' }), search)).toEqual([]);
+    expect(filterItems(scans, only({ target: 'page' }), search)).toEqual(scans);
+  });
+
   it('counts each among what the rest of the filter lets through: what pressing it would show', () => {
     const counts = facetCounts(items, only({ status: 'unreviewed', target: 'text' }), search);
     // The kinds of what is open and is text…

@@ -4,7 +4,7 @@
 // There are two faces: extraction (what the diff pipeline reads; it runs in a
 // Worker and in Node) and rendering (what the viewer shows).
 
-import type { Rect, Size } from './geometry';
+import type { Point, Rect, Size } from './geometry';
 
 /** Page size in PDF points, after /Rotate and /UserUnit are applied. */
 export type PageSize = Size;
@@ -61,6 +61,19 @@ export interface PdfDocument<TSurface> {
   /** Frees what the engine cached for a page that is no longer on screen. */
   release(pageIndex: number): void;
   close(): Promise<void>;
+}
+
+/** A mark to be written into a file: an area in one colour, multiplied with the page, and what is to be read on opening it. */
+export interface PdfMark {
+  /** 0-based. */
+  pageIndex: number;
+  /** '#rrggbb'. */
+  color: string;
+  /** The area, as polygons in page points that do not overlap. */
+  shapes: readonly (readonly Point[])[];
+  /** Where it can be clicked; larger than the area where that is only a line. */
+  at: readonly Rect[];
+  comment: string | null;
 }
 
 export interface PdfEngine<TSurface> {

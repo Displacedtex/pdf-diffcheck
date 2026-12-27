@@ -15,6 +15,7 @@ import {
   type FileDates,
   type PageSize,
   type PageText,
+  type PdfMark,
   type PdfDocument,
   type PdfEngine,
   type RasterRegion,
@@ -22,6 +23,7 @@ import {
 } from '../core/engine';
 import { workerUrl } from '../worker/spawn';
 import { datesOf } from './pdfjsDates';
+import { writeMarks } from './pdfjsMarks';
 import { toRawText } from './pdfjsText';
 
 // pdf.js keeps only thin proxies on the main thread: parsing runs in
@@ -33,6 +35,21 @@ GlobalWorkerOptions.workerSrc = workerUrl(workerSrc, import.meta.url);
 GlobalWorkerOptions.rendererSrc = workerUrl(rendererSrc, import.meta.url);
 
 const assetUrl = (dir: string) => new URL(`pdfjs/${dir}/`, document.baseURI).href;
+
+const dataFiles = () => ({
+  cMapUrl: assetUrl('cmaps'),
+  cMapPacked: true,
+  standardFontDataUrl: assetUrl('standard_fonts'),
+  wasmUrl: assetUrl('wasm'),
+  iccUrl: assetUrl('iccs'),
+});
+
+/**
+ * The file with these marks in it. It is opened anew for that: the one that
+ * is shown stays without them. The work is done in pdf.js's worker.
+ */
+export const markPdf = (bytes: Uint8Array, marks: readonly PdfMark[], by: { author: string; date: Date }): Promise<Uint8Array> =>
+  writeMarks(getDocument, dataFiles(), bytes, marks, by);
 
 class PdfjsDocument implements PdfDocument<HTMLCanvasElement> {
   readonly pages: readonly PageSize[];
@@ -95,14 +112,7 @@ class PdfjsDocument implements PdfDocument<HTMLCanvasElement> {
 
 export const pdfjsEngine: PdfEngine<HTMLCanvasElement> = {
   async open(bytes) {
-    const task = getDocument({
-      data: bytes,
-      cMapUrl: assetUrl('cmaps'),
-      cMapPacked: true,
-      standardFontDataUrl: assetUrl('standard_fonts'),
-      wasmUrl: assetUrl('wasm'),
-      iccUrl: assetUrl('iccs'),
-    });
+    const task = getDocument({ ...dataFiles(), data: bytes });
     try {
       const doc = await task.promise;
       const proxies: PDFPageProxy[] = [];

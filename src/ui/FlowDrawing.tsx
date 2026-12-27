@@ -14,6 +14,7 @@ import { PagingSwitch } from './PagingSwitch';
 import type { Paging } from './paging';
 import { TogetherSwitch } from './TogetherSwitch';
 import { useMessages } from './useMessages';
+import { fileOfPage, useVersions } from './fileText';
 import { printedText, type Printed } from './sheetText';
 
 type Doc = PdfDocument<HTMLCanvasElement>;
@@ -182,13 +183,14 @@ function FilePane(props: {
   const shown = Math.min(page, total - 1);
   const turnTo = (next: number) => viewerRef.current!.turnTo(next);
   const name = side === 'old' ? t.slot.old : t.slot.new;
-  const onPaper = printedText(props.printed, shown, t);
+  const file = fileOfPage(useVersions()[side], shown, t);
+  const onPaper = file || printedText(props.printed, shown, t);
   return (
     <section className="file-pane" data-side={side}>
       <header className="pane-bar">
         <span className="pane-name">
           {name}
-          {/* The number on the paper, where it is another than the one in the pager beside it. */}
+          {/* The file, of a version that is several; else the number on the paper, where it is another than the one in the pager beside it. */}
           {onPaper !== '' && <span className="pane-sheet">{onPaper}</span>}
           {props.hint && <span className="pane-hint">{props.hint}</span>}
         </span>

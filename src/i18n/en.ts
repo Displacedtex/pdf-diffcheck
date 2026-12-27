@@ -39,7 +39,6 @@ export const en: Messages = {
   },
   drop: {
     prompt: 'Drop the old and the new PDF here',
-    tooMany: (free) => (free === 1 ? 'Choose just one more' : 'Choose just the two PDFs you are comparing'),
     pick: 'Choose files',
     resumeHint: 'Have a review record (JSON) from last time? Put it in with the PDFs to go on where you stopped.',
     kinds: 'Drawings and documents are told apart automatically. When the tool cannot tell, it asks you.',
@@ -81,6 +80,26 @@ export const en: Messages = {
     empty: (side) => `Drop the ${side} PDF`,
     remove: 'Remove this file',
   },
+  stacks: {
+    enter: 'Is each sheet a PDF of its own?',
+    leave: 'Compare two PDFs',
+    prompt: (side) => `Drop the ${side} PDFs here`,
+    promptHint: 'As many as you like, or a whole folder',
+    add: 'Add files',
+    count: (files, pages) => `${files} ${files === 1 ? 'file' : 'files'}, ${pages} ${pages === 1 ? 'page' : 'pages'}`,
+    removeAll: 'Remove all',
+    leftOut: 'Left out of the comparison',
+    which: 'Drop them on the old or the new frame',
+    noPdf: 'There is no PDF in the folder',
+    start: 'Compare',
+    arranging: (done, total) => `Matching the sheets: page ${done} of ${total}`,
+  },
+  files: {
+    inFolder: (folder, count) => `${folder} (${count} ${count === 1 ? 'file' : 'files'})`,
+    andMore: (first, more) => `${first} and ${more} more`,
+    stemAndMore: (first, more) => `${first}_and_${more}_more`,
+    page: (file, page) => `${file}, page ${page}`,
+  },
   openFailure: {
     encrypted: 'Cannot be opened: it is protected by a password. Choose a copy without the password',
     corrupt: 'Cannot be read as a PDF (it is damaged, or not a PDF)',
@@ -107,6 +126,7 @@ export const en: Messages = {
     holdSpace: 'Hold Space for old',
     spaceOnlySingle: 'Holding Space shows the old page in Single view only',
     turnedForOld: 'Switched to Side by side to show the text in the old file',
+    turnedForScan: 'Switched to Side by side to show both scanned pages',
     toSingle: 'Go to Single',
     together: 'Scroll together',
     togetherHint: 'Scroll one file and the other goes to the same text. Turn it off to scroll each on its own',
@@ -148,7 +168,7 @@ export const en: Messages = {
       text: 'Text',
       table: 'Tables',
       stroke: 'Lines and symbols',
-      page: 'Added or removed pages',
+      page: 'Whole pages (added, removed…)',
     },
     statuses: {
       label: 'Show only the status',
@@ -176,7 +196,8 @@ export const en: Messages = {
     clearOthers: 'Clear the other filters',
     running: (done, total) => `Comparing (${done} of ${total} pages). Items are numbered when it is done`,
     remaining: (left, total) => `${left} of ${total} left to review`,
-    withUnexplained: (count) => ` (${count} unexplained among them)`,
+    withUnexplained: (count, wholePages) =>
+      ` (${[count > 0 ? `${count} unexplained` : '', wholePages > 0 ? `${wholePages} whole-page ${wholePages === 1 ? 'difference' : 'differences'}` : ''].filter(Boolean).join(', ')} among them)`,
     allReviewed: (total) => `All ${total} reviewed`,
     reviewedBut: (total, moved) => `All ${total} reviewed (not the ${moved} that only moved)`,
     movedRemaining: (left, total) => `Moved only: ${left} of ${total} left to review`,
@@ -213,6 +234,7 @@ export const en: Messages = {
     ordered: (by) =>
       `Old and new were told by ${by === 'names' ? 'the file names' : 'the dates written in the PDFs'}. If that is the wrong way round, swap them with ⇄ above`,
     none: 'No changes',
+    noneScanned: 'No larger changes were found',
     noneCompared: 'No changes in the text that could be compared',
     allPages: 'Show all page numbers',
     identical: 'The two files are exactly the same',
@@ -224,6 +246,11 @@ export const en: Messages = {
         : files.old
           ? 'The old PDF is only pictures: no text or lines can be read from it. All the text and lines of the new PDF are listed as added'
           : 'The new PDF is only pictures: no text or lines can be read from it. All the text and lines of the old PDF are listed as removed',
+    scans: (pages, all = false) =>
+      `Scans or pictures: ${sides(pages, all)}. Only blocks that were added, removed or changed are listed there, such as stamps, handwriting and paragraphs. A change of a single word is mostly not found`,
+    otherScans: (pages, all = false) =>
+      `Scans or pictures: ${sides(pages, all)}. The old and the new page differ all over, so the changes cannot be listed one by one`,
+    sideBySide: 'View side by side',
     page: (old, now) =>
       old !== null && now !== null
         ? old === now
@@ -299,6 +326,10 @@ export const en: Messages = {
     pageAdded: 'Page added',
     pageRemoved: 'Page removed',
     unexplained: 'Unexplained difference',
+    blockAdded: 'Content added (scan)',
+    blockRemoved: 'Content removed (scan)',
+    blockChanged: 'Content changed (scan)',
+    otherScan: 'Whole page differs (scan)',
     separator: ' / ',
     header: (text) => `Header: ${text}`,
     footer: (text) => `Footer: ${text}`,
@@ -445,6 +476,19 @@ export const en: Messages = {
         : `All ${count}, as a list (CSV, for Excel)`,
     fileName: (oldName, newName, way) => `diff_${way.toLowerCase()}_${stems(oldName, newName)}`,
     shownSuffix: (narrowed) => (narrowed ? '_filtered' : '_without_moved_only'),
+    pdf: (side, shown, dismissed, files) =>
+      `${side === 'new' ? 'New' : 'Old'} PDF with the changes marked (${[
+        side === 'new' ? 'to share or print' : 'to see what was removed',
+        files === 1 ? '' : `${files} files in a ZIP`,
+        shown === null ? '' : `only the ${shown} shown`,
+        dismissed === 0 ? '' : `without ${dismissed} false ${dismissed === 1 ? 'alarm' : 'alarms'}`,
+      ]
+        .filter(Boolean)
+        .join(', ')})`,
+    pdfSuffix: { old: '_marked_old', new: '_marked_new' },
+    comment: (number, text, note) => `#${number} ${text}${note === '' ? '' : `\nNote: ${note}`}`,
+    working: 'Preparing…',
+    pdfFailed: 'The marked PDF could not be made',
   },
   draft: {
     none: 'None',
@@ -581,6 +625,9 @@ export const en: Messages = {
   resume: {
     waiting: (name, old, now) =>
       `${name} is loaded. Add the same two PDFs (old: ${old}, new: ${now}): once they are compared, the review marks and notes come back`,
+    waitingSeveral: (name, old, now) =>
+      `${name} is loaded. Add all the PDFs compared then (old: ${old}, new: ${now}): once they are compared, the review marks and notes come back`,
+    allIn: (name) => `${name} is loaded, and the PDFs compared then are sorted into old and new. Press “Compare”: once they are compared, the review marks and notes come back`,
     applied: (name, applied, written, missing) =>
       (applied === 0 && written === 0 && missing === 0
         ? `${name} has no review marks or notes`
@@ -611,7 +658,7 @@ export const en: Messages = {
   newComparison: {
     button: 'New comparison',
     discards: 'Review marks, notes and descriptions not saved in a review record (JSON) will be lost. Start a new comparison?',
-    withDropped: (count) => (count === 1 ? 'Start a new comparison with this PDF? This one will be closed, and you choose the other PDF next' : 'Start a new comparison with these two PDFs? This one will be closed'),
+    withDropped: (count) => (count === 1 ? 'Start a new comparison with this PDF? This one will be closed, and you choose the other PDF next' : `Start a new comparison with these ${count === 2 ? 'two' : count} PDFs? This one will be closed`),
     lost: 'Review marks, notes and descriptions not saved in a review record (JSON) will be lost.',
     start: 'Start',
     stay: 'Stay here',
@@ -626,6 +673,7 @@ export const en: Messages = {
       unexplained: 'Unexplained',
     },
     sheet: ['Sheet no.', 'Sheet title'],
+    files: ['Old file', 'New file'],
     printed: ['Old printed page', 'New printed page'],
     place: 'Location',
     strokes,
@@ -633,7 +681,9 @@ export const en: Messages = {
     markTurned: turnedTo,
     figure: (lines, texts) => `drawing (${strokes(lines)}${texts > 0 ? `, ${texts} ${texts === 1 ? 'text' : 'texts'}` : ''})`,
     figureScaled: (percent) => `size of the drawing ${percent}%`,
+    region: 'Part of the picture',
     page: 'Page',
+    otherScan: 'Whole page differs',
     movedText: 'Moved',
     apart: (kind) => `${kind} (changes in it listed separately)`,
     restyled: 'Restyled',

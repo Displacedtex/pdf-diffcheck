@@ -1,28 +1,29 @@
 import { useRef } from 'react';
 import { LANGUAGES, LANGUAGE_NAMES, LANGUAGE_TAGS, type Language } from '../i18n';
-import type { Resume } from '../state/resume';
+import { versionName } from './fileText';
+import { isOfSeveral, type Resume } from '../state/resume';
 import { freeSlots, type Slot, type SlotIndex } from '../state/slots';
+import type { Group, Side } from '../state/stacks';
+import type { StacksHandle } from '../state/useStacks';
 import { GitHubMark } from './GitHubMark';
+import { StackPanel } from './StackPanel';
+import { looseGroup } from './dropped';
 import logo from './logo.png';
 import { useMessages } from './useMessages';
 
-/**
- * Files dropped that were not taken: more of them than there are free
- * slots. `times` counts the drops, so that each one says so anew.
- */
-export interface Refusal {
-  times: number;
-}
-
 interface Props {
   slots: readonly [Slot<{ pages: readonly unknown[] }>, Slot<{ pages: readonly unknown[] }>];
+  /** Where each version is several files: their piles, in place of the two slots. */
+  piles: StacksHandle | null;
   dragging: boolean;
-  /** The last files dropped that were not taken, and why; null after files were taken. */
-  refusal: Refusal | null;
+  /** …and the pile they are dragged over. */
+  over: Side | null;
+  /** To the piles, with what is in the slots, and back to two empty slots. */
+  onSeveral: (several: boolean) => void;
   /** A record of an earlier review that was put in, or why a file put in as one was not taken. */
   resume: Resume | null;
   /** Files chosen in the system's window, taken as dropped ones are. */
-  onFiles: (files: File[]) => void;
+  onFiles: (groups: Group<File>[], onto: Side | null) => void;
   onSwap: () => void;
   /** Takes the file of a slot out: the wrong one was put in. */
   onRemove: (slot: SlotIndex) => void;
@@ -54,15 +55,20 @@ function SlotCard(props: { side: 'old' | 'new'; slot: Props['slots'][number]; on
   );
 }
 
-export function DropPage({ slots, dragging, refusal, resume, onFiles, onSwap, onRemove, language, onLanguage }: Props) {
+export function DropPage({ slots, piles, dragging, over, onSeveral, resume, onFiles, onSwap, onRemove, language, onLanguage }: Props) {
   const t = useMessages();
   const picker = useRef<HTMLInputElement>(null);
   const untouched = slots.every((slot) => slot.status === 'empty');
-  // Too many files: the sentence says how many to drop instead.
-  const flashing = refusal !== null;
-  const tooMany = flashing ? t.drop.tooMany(freeSlots({ slots })) : null;
+  const record = resume?.kind === 'record' ? resume.record.files : null;
+  /** All the files of the record are on their piles. */
+  const allIn =
+    record !== null && piles !== null &&
+    (['old', 'new'] as const).every((side) => {
+      const names = (files: readonly { name: string }[]) => files.map(({ name }) => name).sort().join('\n');
+      return names(record[side].parts ?? [record[side]]) === names(piles.stacks[side].files);
+    });
   return (
-    <main className="drop-page" data-dragging={dragging}>
+    <main className="drop-page" data-dragging={dragging && piles === null}>
       <div className="language" role="group" aria-label={t.language.label}>
         {LANGUAGES.map((value) => (
           <button
@@ -78,36 +84,23 @@ export function DropPage({ slots, dragging, refusal, resume, onFiles, onSwap, on
       </div>
       {/* The owner's drawing: somebody holding two sheets against each other. Said by the sentence under it, so no text of its own. */}
       <img className="drop-logo" src={logo} alt="" width={96} height={96} />
-      {untouched ? (
-        // A new element for each refused drop, so that it flashes each time.
-        <p
-          className="drop-prompt"
-          key={flashing ? refusal!.times : 'open'}
-          data-refused={flashing}
-          role={flashing ? 'alert' : undefined}
-        >
-          {tooMany ?? t.drop.prompt}
-        </p>
+      {piles ? (
+        <StackPanel piles={piles} over={over} onFiles={onFiles} />
+      ) : untouched ? (
+        <p className="drop-prompt">{t.drop.prompt}</p>
       ) : (
-        <>
-          <div className="slots">
-            <SlotCard side="old" slot={slots[0]} onRemove={() => onRemove(0)} />
-            <button type="button" className="swap" onClick={onSwap} aria-label={t.slot.swap}>
-              ⇄
-            </button>
-            <SlotCard side="new" slot={slots[1]} onRemove={() => onRemove(1)} />
-          </div>
-          {tooMany && (
-            <p className="drop-prompt drop-notice" key={refusal!.times} data-refused role="alert">
-              {tooMany}
-            </p>
-          )}
-        </>
+        <div className="slots">
+          <SlotCard side="old" slot={slots[0]} onRemove={() => onRemove(0)} />
+          <button type="button" className="swap" onClick={onSwap} aria-label={t.slot.swap}>
+            ⇄
+          </button>
+          <SlotCard side="new" slot={slots[1]} onRemove={() => onRemove(1)} />
+        </div>
       )}
       {/* A record of an earlier review: what to put in with it, or why it was not taken. */}
       {resume?.kind === 'record' && (
         <p className="drop-record" role="status">
-          {t.resume.waiting(resume.name, resume.record.files.old.name, resume.record.files.new.name)}
+          {allIn ? t.resume.allIn(resume.name) : (isOfSeveral(resume.record) ? t.resume.waitingSeveral : t.resume.waiting)(resume.name, versionName(record!.old, t), versionName(record!.new, t))}
           {/* The files will be compared as they were then, whatever they look like: said, or it would pass unseen. */}
           {resume.switched && (
             <>
@@ -123,14 +116,11 @@ export function DropPage({ slots, dragging, refusal, resume, onFiles, onSwap, on
         </p>
       )}
       {/* Not everyone can drag, or knows to: the system's own window does the same. */}
-      <button
-        type="button"
-        className="pick-button"
-        disabled={freeSlots({ slots }) === 0}
-        onClick={() => picker.current?.click()}
-      >
-        {t.drop.pick}
-      </button>
+      {!piles && (
+        <button type="button" className="pick-button" disabled={freeSlots({ slots }) === 0} onClick={() => picker.current?.click()}>
+          {t.drop.pick}
+        </button>
+      )}
       <input
         ref={picker}
         type="file"
@@ -141,9 +131,13 @@ export function DropPage({ slots, dragging, refusal, resume, onFiles, onSwap, on
           const files = [...(event.currentTarget.files ?? [])];
           // The same file can be chosen again, after it failed to open.
           event.currentTarget.value = '';
-          if (files.length > 0) onFiles(files);
+          if (files.length > 0) onFiles(looseGroup(files), null);
         }}
       />
+      {/* A sheet to a file is how many offices keep theirs: for them, and out of the way of the rest. */}
+      <button type="button" className="drop-several" onClick={() => onSeveral(piles === null)}>
+        {piles ? t.stacks.leave : t.stacks.enter}
+      </button>
       {/* Nobody is asked what kind of file this is: who decides, what a document is not compared for, and that it can be changed. */}
       <p className="drop-kinds">
         {t.drop.kinds}

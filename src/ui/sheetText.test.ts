@@ -41,6 +41,21 @@ describe('sheetOfPair', () => {
   });
 });
 
+describe('of versions that are several files', () => {
+  const file = (name: string) => ({ name, pageCount: 1 });
+  const versions = { old: { name: 'old', parts: [file('A.pdf'), file('B.pdf')] }, new: { name: 'new', parts: [file('A.pdf'), file('B.pdf')] } };
+  const pages = [{ old: 0, new: 0, sheet: { new: { page: '7' } } }, { old: 1, new: 1, sheet: { new: { number: 'A-02' } } }].map((page) => page as PageReport);
+
+  it('leaves out the number printed on a page: that goes by its file', () => {
+    expect(sheetOfPair(pages[0], t, versions)).toBe('');
+    expect(sheetOfPair(pages[1], t, versions)).toBe('A-02');
+  });
+
+  it('names a sheet that does not say by its file', () => {
+    expect(sheetsOfPages(pages, [0, 1], t, versions)).toBe('図面：A・A-02');
+  });
+});
+
 describe('sheetsOfPages', () => {
   const set = [
     { old: 0, new: 0, sheet: { old: { number: 'A-101', title: 'FIRST FLOOR PLAN' }, new: { number: 'A-101', title: 'FIRST FLOOR PLAN' } } },
