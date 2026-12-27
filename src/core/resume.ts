@@ -1,3 +1,4 @@
+import { placeOf } from './files/place';
 import { REPORT_FORMAT, REPORT_VERSION, type ChangeItem, type CompareMode, type HistoryText, type Report } from './report';
 
 // Going on with a review: the Report JSON exported last time is read back
@@ -7,10 +8,17 @@ import { REPORT_FORMAT, REPORT_VERSION, type ChangeItem, type CompareMode, type 
 
 type Review = ChangeItem['review'];
 
+/** A version in a record; `parts`: the files it is, where it is several, in the order they were compared in. */
+export interface SavedFile {
+  name: string;
+  sha256: string;
+  parts?: { name: string; sha256: string; pageCount: number }[];
+}
+
 /** What is kept of a Report read back: the two files, how they were compared, and each item with its review. */
 export interface SavedRecord {
   mode: CompareMode;
-  files: { old: { name: string; sha256: string }; new: { name: string; sha256: string } };
+  files: { old: SavedFile; new: SavedFile };
   /** In the order of the Report; `key` says what the item is and where (see keyOf). */
   items: { key: string; review: Review; history?: HistoryText }[];
 }
@@ -58,10 +66,22 @@ const rounded = (box: unknown) =>
 const firstPage = (spans: unknown) =>
   Array.isArray(spans) && isObject(spans[0]) && typeof spans[0].page === 'number' ? spans[0].page : null;
 
+type Files = Record<'old' | 'new', Pick<SavedFile, 'parts'>>;
+
+/**
+ * A page of a version as it is found again: where that is several files, by
+ * its place in the file it is in, since they need not stand in the same order.
+ */
+function pageIn({ parts }: Files['old'], page: unknown): unknown {
+  if (!parts || typeof page !== 'number') return page ?? null;
+  const at = placeOf(parts.map(({ pageCount }) => pageCount), page);
+  return [parts[at.file]?.sha256 ?? null, at.page];
+}
+
 /** The page each file has for a pair of pages (by its index), or nulls. */
-const pairAt = (pages: readonly unknown[], index: unknown) => {
+const pairAt = (pages: readonly unknown[], index: unknown, files: Files) => {
   const pair = typeof index === 'number' ? pages[index] : undefined;
-  return [isObject(pair) ? (pair.old ?? null) : null, isObject(pair) ? (pair.new ?? null) : null];
+  return [isObject(pair) ? pageIn(files.old, pair.old) : null, isObject(pair) ? pageIn(files.new, pair.new) : null];
 };
 
 /**
@@ -71,10 +91,10 @@ const pairAt = (pages: readonly unknown[], index: unknown) => {
  * change on several pages, those of the others too; in flowing text, that of
  * the first place the item is at.
  */
-function keyOf(item: Record<string, unknown>, pages: readonly unknown[], mode: CompareMode): string {
+function keyOf(item: Record<string, unknown>, pages: readonly unknown[], mode: CompareMode, files: Files): string {
   const where =
-    mode === 'flow' ? [firstPage(item.oldSpans), firstPage(item.newSpans)] : pairAt(pages, item.page);
-  const repeats = mode === 'fixed' && Array.isArray(item.repeats) ? item.repeats.map((index) => pairAt(pages, index)) : [];
+    mode === 'flow' ? [pageIn(files.old, firstPage(item.oldSpans)), pageIn(files.new, firstPage(item.newSpans))] : pairAt(pages, item.page, files);
+  const repeats = mode === 'fixed' && Array.isArray(item.repeats) ? item.repeats.map((index) => pairAt(pages, index, files)) : [];
   return JSON.stringify([
     // Whether text is read as a cell of a table is the tool's to say, and another version of it may say otherwise.
     (item.target === 'table' ? 'text' : item.target) ?? null,
@@ -90,10 +110,18 @@ function keyOf(item: Record<string, unknown>, pages: readonly unknown[], mode: C
   ]);
 }
 
-const fileOf = (value: unknown) =>
-  isObject(value) && typeof value.name === 'string' && typeof value.sha256 === 'string'
-    ? { name: value.name, sha256: value.sha256 }
-    : null;
+function fileOf(value: unknown): SavedFile | null {
+  if (!isObject(value) || typeof value.name !== 'string' || typeof value.sha256 !== 'string') return null;
+  const { name, sha256, parts } = value;
+  if (parts === undefined) return { name, sha256 };
+  if (!Array.isArray(parts) || parts.length === 0) return null;
+  const read: NonNullable<SavedFile['parts']> = [];
+  for (const part of parts) {
+    if (!isObject(part) || typeof part.name !== 'string' || typeof part.sha256 !== 'string' || typeof part.pageCount !== 'number') return null;
+    read.push({ name: part.name, sha256: part.sha256, pageCount: part.pageCount });
+  }
+  return { name, sha256, parts: read };
+}
 
 /**
  * Reads the text of a file as a Report this tool exported: null where it is
@@ -119,7 +147,7 @@ export function readRecord(text: string): SavedRecord | null {
     if (!STATUSES.includes(status) || typeof note !== 'string') return null;
     const history = historyOf(item.history);
     read.push({
-      key: keyOf(item, pages, mode as CompareMode),
+      key: keyOf(item, pages, mode as CompareMode, { old: older, new: newer }),
       review: { status: status as Review['status'], note },
       ...(history && { history }),
     });
@@ -145,7 +173,7 @@ export function matchRecord(report: Report, record: SavedRecord): Resumed {
   // The items of the comparison, by what they are, in their order.
   const waiting = new Map<string, ChangeItem[]>();
   for (const item of report.items) {
-    const key = keyOf(item as unknown as Record<string, unknown>, report.pages, report.mode);
+    const key = keyOf(item as unknown as Record<string, unknown>, report.pages, report.mode, report.files);
     const alike = waiting.get(key);
     if (alike) alike.push(item);
     else waiting.set(key, [item]);
@@ -166,4 +194,21 @@ export function matchRecord(report: Report, record: SavedRecord): Resumed {
     if (history && !item.history) histories.set(item.id, history);
   }
   return { kind: 'applied', reviews, histories, missing };
+}
+
+/**
+ * The files put in with a record of versions that are several, each to its
+ * version, by what is in them (`sha256`, in the order of the files): the
+ * names of the two are often the same. A file that both had goes to each
+ * once. Null where the record is of single files, or one of its files is
+ * not among them, or another one is.
+ */
+export function splitByRecord(sha256: readonly string[], { files }: SavedRecord): { old: number[]; new: number[] } | null {
+  if (!files.old.parts && !files.new.parts) return null;
+  const left = new Map<string, number[]>();
+  for (const [n, sha] of sha256.entries()) left.set(sha, [...(left.get(sha) ?? []), n]);
+  const take = (file: SavedFile) => (file.parts ?? [file]).map((part) => left.get(part.sha256)?.shift());
+  const [old, now] = [take(files.old), take(files.new)];
+  const all = (found: (number | undefined)[]): found is number[] => found.every((n) => n !== undefined);
+  return all(old) && all(now) && [...left.values()].every((rest) => rest.length === 0) ? { old, new: now } : null;
 }

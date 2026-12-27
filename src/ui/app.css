@@ -367,6 +367,191 @@ button:disabled {
   line-height: 1;
 }
 
+/* The way to the page for versions that are several files: in sight, and out of the way of the rest. */
+.drop-several {
+  height: auto;
+  margin-top: -8px;
+  padding: 2px 6px;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.drop-several:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* Each version is several files: a pile for each. */
+.stacks {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  height: clamp(200px, 40vh, 340px);
+  padding: 8px 8px 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.stack[data-empty='true'] {
+  background: transparent;
+  border-style: dashed;
+}
+
+.stack[data-over='true'] {
+  background: var(--desk);
+  border-color: var(--muted);
+}
+
+.stack-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 28px;
+  line-height: 28px;
+}
+
+.stack-folder {
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stack-count {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stack-remove {
+  flex: none;
+  align-self: start;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
+}
+
+.stack-remove:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.stack-prompt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  margin: 0 8px 0 0;
+  font-size: 16px;
+  text-align: center;
+}
+
+.stack-prompt small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stack-files {
+  flex: 1;
+  min-height: 0;
+  margin: 4px 0 10px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.stack-files li {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+
+.stack-file {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  line-height: 28px;
+}
+
+.stack-file-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-file-note {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stack-file-error {
+  flex-basis: 100%;
+  margin-bottom: 6px;
+  padding-left: 8px;
+  border-left: 3px solid var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.stack-pick {
+  flex: none;
+  align-self: center;
+  height: 30px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.stack-pick:hover {
+  border-color: var(--muted);
+}
+
+.stack-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  /* As high as the button it stands for: nothing below it moves. */
+  height: 34px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack-progress progress {
+  width: 280px;
+  height: 4px;
+  accent-color: var(--text);
+}
+
 /* ---- States 2 and 3: results ---- */
 
 .result {
@@ -410,6 +595,10 @@ button:disabled {
   min-width: 48px;
   max-width: 260px;
   white-space: nowrap;
+}
+
+.file-name[data-short] {
+  flex-shrink: 0;
 }
 
 /* What the two names have in common gives way first, down to its ellipsis… */
@@ -585,6 +774,12 @@ button:disabled {
   padding: 6px 10px;
   text-align: left;
   white-space: nowrap;
+}
+
+.export-line {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
 }
 
 .result-body {
@@ -1691,6 +1886,12 @@ div.list-row {
 
 .swatch[data-kind='unexplained'] {
   background: repeating-linear-gradient(135deg, var(--unexplained) 0 1.5px, var(--unexplained-wash) 1.5px 4px);
+}
+
+/* A scan that differs as a whole: nothing is marked on it. */
+.swatch[data-kind='page'] {
+  background: none;
+  border: 1px solid var(--muted);
 }
 
 /* ---- The detail bar ---- */

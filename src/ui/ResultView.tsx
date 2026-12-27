@@ -11,7 +11,9 @@ import { uniform } from '../core/registration';
 import {
   isOnPage,
   outlinedPages,
+  isOtherScan,
   picturedPages,
+  scannedPages,
   repennedPages,
   throughTextPages,
   pagesOf,
@@ -22,10 +24,16 @@ import {
   type ChangeItem,
   type CompareMode,
   type PageSpan,
+  type Report,
   type ReviewStatus,
+  type SheetName,
 } from '../core/report';
+import { eachOnce } from '../core/files/names';
+import { placeOf as placeInFiles, type InFiles } from '../core/files/place';
+import { zipOf } from '../core/files/zip';
 import { matchRecord } from '../core/resume';
-import { draftLanguage, languageShown, messages } from '../i18n';
+import { markPdf } from '../engine/pdfjsEngine';
+import { draftLanguage, languageShown, messages, type Messages } from '../i18n';
 import { markedCount, type Comparison } from '../state/comparison';
 import { NO_FILTER, filterItems, isFiltered, type ListFilter, type Searchable } from '../state/listFilter';
 import { listedItems, nextUnreviewed, onPage, onPlace, stepFrom, stepItem } from '../state/navigation';
@@ -61,16 +69,18 @@ import {
   type Strips,
 } from '../viewer/flowPlaces';
 import { markersFor, oldOnNew, referenceBox, type Side } from '../viewer/markers';
+import { pdfMarks } from '../viewer/pdfMarks';
 import { stripOf } from '../viewer/strip';
 import { EmptyBar } from './BarParts';
 import { ChangeList } from './ChangeList';
 import { DetailBar } from './DetailBar';
 import { AiDialog } from './AiDialog';
 import { drawClipping } from './clipping';
-import { downloadText } from './download';
+import { download } from './download';
 import { tellApart } from './fileNames';
 import { itemText, searchText, withNote } from './itemText';
 import { oldPart } from './listLine';
+import { markColours } from './markColours';
 import { DropAsk } from './DropAsk';
 import { Drawing, type DrawingHandle, type FocusRequest, type PageMarks, type PagePair, type ViewMode } from './Drawing';
 import { FlowDrawing, type FlowDrawingHandle, type FlowGoal, type FlowMarks, type FlowRequest, type PageKey } from './FlowDrawing';
@@ -83,12 +93,16 @@ import { useFind, type Hit } from './useFind';
 import { usePaging, type Paging } from './paging';
 import { usePalette } from './palette';
 import { useMessages } from './useMessages';
+import { exportName, fileOfPage, fileOfPair, versionFiles, versionName, VersionsContext, type Versions } from './fileText';
 import { printedOf, sheetOfPair, sheetText, sheetsOfPages } from './sheetText';
 import { whereText } from './whereText';
 
 export interface LoadedPdf {
-  file: File;
-  /** Opened for display. The pipeline reads the file on its own. */
+  /** In the order they are compared in. */
+  files: readonly File[];
+  /** Where it is more than one: they, as the version has them one after the other. */
+  parts?: InFiles['parts'];
+  /** Opened for display. The pipeline reads the files on its own. */
   display: PdfDocument<HTMLCanvasElement>;
   pages: PdfDocument<HTMLCanvasElement>['pages'];
 }
@@ -186,17 +200,27 @@ function summaryOf(items: readonly ChangeItem[]) {
   return changes[0] && changes[0].items.length > 1 ? { count: open.length, changes } : null;
 }
 
+/** A name of so few characters is not cut to make room for a longer one beside it: there is nothing to gain. */
+const SHORT_NAME = 12;
+
 /**
- * The name of one of the two files. Where there is no room for all of it,
+ * The name of one of the two files (`name`: all that is to be said of it,
+ * for where the pointer rests). Where there is no room for all of it,
  * its beginning is cut short and the part that tells it from the other stays.
  */
 function FileName({ name, parts: [head, tail] }: { name: string; parts: [string, string] }) {
   return (
-    <span className="file-name" title={name}>
+    <span className="file-name" data-short={[...head, ...tail].length <= SHORT_NAME || undefined} title={name}>
       <span className="file-name-head">{head}</span>
       {tail !== '' && <span className="file-name-tail">{tail}</span>}
     </span>
   );
+}
+
+/** What is written over a sheet: its file, where the version is several, and what it is called on its own paper. */
+function overSheet(version: InFiles, page: number | null, name: SheetName | null | undefined, t: Messages): string {
+  if (page === null) return '';
+  return [fileOfPage(version, page, t), sheetText(name, version.parts ? null : page + 1, t)].filter(Boolean).join('　');
 }
 
 /** States 2 and 3: the drawing right away, the list filling in page by page. */
@@ -221,7 +245,12 @@ export function ResultView({
   const t = useMessages();
   const { palette } = usePalette();
   const { paging, onPaging } = usePaging();
-  const { comparison, review, reviewAll, exported, restore, take, write } = useComparison(older.doc.file, newer.doc.file, asked, back?.comparison);
+  // Neither changes while this page is there: another pair is another page (see App).
+  const comparedOld = useMemo(() => ({ name: older.name, files: older.doc.files }), [older]);
+  const comparedNew = useMemo(() => ({ name: newer.name, files: newer.doc.files }), [newer]);
+  /** What the versions, and their pages, are called by. */
+  const versions = useMemo<Versions>(() => ({ old: { name: older.name, parts: older.doc.parts }, new: { name: newer.name, parts: newer.doc.parts } }), [older, newer]);
+  const { comparison, review, reviewAll, exported, restore, take, write } = useComparison(comparedOld, comparedNew, asked, back?.comparison);
   // What the tool took the files for, where it was left to find out.
   const recognized = comparison.report?.recognized ?? comparison.recognized;
   /** The tool cannot tell how to compare the files: its user is asked, and nothing is compared until then. */
@@ -289,9 +318,10 @@ export function ResultView({
   const [showOld, setShowOld] = useState(false);
   /**
    * Said over the drawing for a while, with a way to 単体: Space was held where
-   * it shows nothing; or 単体 was left, to show words found in the old file.
+   * it shows nothing; or 単体 was left, to show words found in the old file, or
+   * two scans that can only be looked at.
    */
-  const [viewSaid, setViewSaid] = useState<'space' | 'found' | null>(null);
+  const [viewSaid, setViewSaid] = useState<'space' | 'found' | 'scan' | null>(null);
   useEffect(() => {
     if (!viewSaid || showOld) return;
     const timer = setTimeout(() => setViewSaid(null), SAID_MS);
@@ -330,10 +360,10 @@ export function ResultView({
   // What the sheet shown is called in each file, for the label over it.
   const sheets = useMemo(
     () => ({
-      old: report && report.old !== null ? sheetText(report.sheet?.old, report.old + 1, t) : '',
-      new: report && report.new !== null ? sheetText(report.sheet?.new, report.new + 1, t) : '',
+      old: overSheet(versions.old, page.old, report?.sheet?.old, t),
+      new: overSheet(versions.new, page.new, report?.sheet?.new, t),
     }),
-    [report, t],
+    [report, page.old, page.new, versions, t],
   );
 
   // Come here from the other way of comparing: to the pages it showed, now
@@ -451,6 +481,8 @@ export function ResultView({
   /** From the list or the keyboard: go to the item on the drawing. */
   const shownPage = useRef(pageIndex);
   shownPage.current = pageIndex;
+  const shownMode = useRef(mode);
+  shownMode.current = mode;
   const goTo = useCallback(
     (item: ChangeItem) => {
       setSelectedId(item.id);
@@ -468,6 +500,11 @@ export function ResultView({
       // The same change on several pages: where it is on the page on screen, if it is there.
       const at = isOnPage(item, shownPage.current) ? shownPage.current : item.page;
       setPageIndex(at);
+      // All there is to do is to look at both pages.
+      if (isOtherScan(item) && shownMode.current === 'single') {
+        setMode('side');
+        setViewSaid('scan');
+      }
       const itemPage = comparison.pages[at];
       const rect = itemPage ? referenceBox(item, itemPage) : null;
       // Glide within a page; on another page, arrive already in place.
@@ -1157,25 +1194,66 @@ export function ResultView({
 
   // 出力: both files are written here from the Report and from nothing else.
   const finished = comparison.report;
+  const nameOfExport = ({ files, mode: way }: Report) => t.export.fileName(exportName(files.old, t), exportName(files.new, t), t.mode.options[way].short);
   /** `shown`: the CSV of what the list shows only. */
   const exportAs = (kind: 'json' | 'csv', shown = false) => {
     if (!finished) return;
     // The name says how the files were compared: as documents, figures were not.
-    const name = t.export.fileName(
-      finished.files.old.name,
-      finished.files.new.name,
-      t.mode.options[finished.mode].short,
-    );
+    const name = nameOfExport(finished);
     if (kind === 'json') {
-      downloadText(`${name}.json`, 'application/json', `${JSON.stringify(finished, null, 2)}\n`);
+      download(`${name}.json`, 'application/json', `${JSON.stringify(finished, null, 2)}\n`);
       // Only the record can be read back: a CSV does not keep the marks for another day.
       exported();
     } else {
       const labels = { ...t.csv, status: t.review, placeOf: (item: ChangeItem) => whereText(item, t) };
       const csv = reportToCsv(finished, labels, shown ? (item) => listedIds.has(item.id) : undefined);
-      downloadText(`${name}${shown ? t.export.shownSuffix(filtered) : ''}.csv`, 'text/csv;charset=utf-8', csv);
+      download(`${name}${shown ? t.export.shownSuffix(filtered) : ''}.csv`, 'text/csv;charset=utf-8', csv);
     }
     setExportOpen(false);
+  };
+  /**
+   * What the list shows, marked in one of the two files as on its pages. What
+   * was found to be no change is left out: it is for those who did not review.
+   */
+  const toMark = useMemo(() => listed.filter((item) => item.review.status !== 'dismissed'), [listed]);
+  const [making, setMaking] = useState(false);
+  const exportMarked = async (side: Side) => {
+    if (!finished || !numbers || making) return;
+    setExportOpen(false);
+    setMaking(true);
+    const { files, pages } = (side === 'new' ? newer : older).doc;
+    const name = nameOfExport(finished);
+    const suffix = partial ? t.export.shownSuffix(filtered) : '';
+    const commentOf = (item: ChangeItem) => {
+      const on = item.target === 'page' ? finished.pages[item.page] : undefined;
+      // A page is named: the mark for one that is gone is on another.
+      const which = on ? `${fileOfPair(versions, on, t) || t.list.page(on.old === null ? null : on.old + 1, on.new === null ? null : on.new + 1)} ` : '';
+      return t.export.comment(numbers.get(item.id) ?? 0, which + itemText(item, t), item.review.note.trim());
+    };
+    try {
+      const marks = pdfMarks(finished, toMark, side, pages, markColours(), commentOf);
+      const by = { author: t.appTitle, date: new Date() };
+      const called = `${name}${suffix}${t.export.pdfSuffix[side]}`;
+      const written: Uint8Array[] = [];
+      const counts = versions[side].parts?.map(({ pageCount }) => pageCount) ?? [pages.length];
+      const placed = marks.map((mark) => ({ mark, at: placeInFiles(counts, mark.pageIndex) }));
+      for (const [n, file] of files.entries()) {
+        const own = placed.filter(({ at }) => at.file === n).map(({ mark, at }) => ({ ...mark, pageIndex: at.page }));
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        // One of several with nothing on it goes along as it is: whoever gets them has the whole set.
+        written.push(own.length === 0 && files.length > 1 ? bytes : await markPdf(bytes, own, by));
+      }
+      if (files.length === 1) download(`${called}.pdf`, 'application/pdf', written);
+      else {
+        const names = eachOnce(files.map((file) => file.name));
+        download(`${called}.zip`, 'application/zip', zipOf(written.map((bytes, n) => ({ name: names[n]!, bytes })), by.date));
+      }
+    } catch (error) {
+      console.error(error);
+      window.alert(t.export.pdfFailed);
+    } finally {
+      setMaking(false);
+    }
   };
   // The list leaves some out (narrowed, or 移動のみ folded): the CSV can be
   // of all, or of those it has, if any: a list of nothing is no use.
@@ -1248,7 +1326,7 @@ export function ResultView({
         if (itemPage.old !== null) older.doc.display.release(itemPage.old);
         if (itemPage.new !== null) newer.doc.display.release(itemPage.new);
       }
-      return { no, kind, said: itemText(item, t), place: whereText(item, t), sheet: flow ? '' : sheetOfPair(itemPage, t), oldValue, newValue, context, picture };
+      return { no, kind, said: itemText(item, t), place: whereText(item, t), sheet: flow ? '' : sheetOfPair(itemPage, t, versions), oldValue, newValue, context, picture };
     },
   });
   // What the tool can write by itself, in the language of the sheets; of running text it writes nothing.
@@ -1281,6 +1359,7 @@ export function ResultView({
   const textless = useMemo(() => (finished ? textlessPages(finished) : null), [finished]);
   const outlined = useMemo(() => (finished ? outlinedPages(finished) : null), [finished]);
   const pictured = useMemo(() => (finished ? picturedPages(finished) : null), [finished]);
+  const scanned = useMemo(() => (finished ? scannedPages(finished) : null), [finished]);
   const repenned = useMemo(() => (finished ? repennedPages(finished) : null), [finished]);
   const throughText = useMemo(() => (finished ? throughTextPages(finished) : null), [finished]);
   // The old file says it is the newer one: said as soon as both are open,
@@ -1326,19 +1405,20 @@ export function ResultView({
     : undefined;
 
   // Two names that differ near their end stay apart when they are cut short.
-  const names = tellApart(older.name, newer.name);
+  const names = tellApart(versionName(versions.old, t), versionName(versions.new, t));
 
   return (
+    <VersionsContext.Provider value={versions}>
     <div className="result" data-told={told || undefined}>
       <header className="top-bar">
         <div className="files">
           <span className="file-tag">{t.slot.old}</span>
-          <FileName name={older.name} parts={names[0]} />
+          <FileName name={versionFiles(versions.old, t)} parts={names[0]} />
           <button type="button" className="swap" onClick={swap} aria-label={t.slot.swap} title={t.slot.swap}>
             ⇄
           </button>
           <span className="file-tag">{t.slot.new}</span>
-          <FileName name={newer.name} parts={names[1]} />
+          <FileName name={versionFiles(versions.new, t)} parts={names[1]} />
           <div className="mode-switch" role="group" aria-label={t.mode.label}>
             {(['fixed', 'flow'] as const).map((value) => (
               <button
@@ -1432,12 +1512,12 @@ export function ResultView({
             <button
               type="button"
               className="export-button"
-              disabled={!finished}
+              disabled={!finished || making}
               aria-haspopup="menu"
               aria-expanded={exportOpen}
               onClick={() => setExportOpen((open) => !open)}
             >
-              {t.export.button}
+              {making ? t.export.working : t.export.button}
             </button>
             {exportOpen && (
               <div className="export-menu" role="menu">
@@ -1457,6 +1537,14 @@ export function ResultView({
                   {t.export.json}
                 </button>
                 {someShown && exportAll}
+                {/* The new file first: that is the one that is handed on. */}
+                {toMark.length > 0 && <div className="export-line" role="separator" />}
+                {toMark.length > 0 &&
+                  (['new', 'old'] as const).map((side) => (
+                    <button key={side} type="button" role="menuitem" onClick={() => void exportMarked(side)}>
+                      {t.export.pdf(side, partial ? toMark.length : null, listed.length - toMark.length, (side === 'new' ? newer : older).doc.files.length)}
+                    </button>
+                  ))}
               </div>
             )}
           </div>
@@ -1525,7 +1613,7 @@ export function ResultView({
         {find.open && <FindBar find={find} asked={findAsked} onClose={find.close} />}
         {viewSaid && mode !== 'single' && !(said && !several) && (
           <p className="said" role="status">
-            {viewSaid === 'space' ? t.view.spaceOnlySingle : t.view.turnedForOld}
+            {viewSaid === 'space' ? t.view.spaceOnlySingle : viewSaid === 'scan' ? t.view.turnedForScan : t.view.turnedForOld}
             <button type="button" onClick={() => changeView('single')}>
               {t.view.toSingle}
               <kbd>1</kbd>
@@ -1573,6 +1661,8 @@ export function ResultView({
           textless={textless}
           outlined={outlined}
           pictured={pictured}
+          scanned={scanned}
+          onSideBySide={mode === 'side' ? null : () => changeView('side')}
           repenned={repenned}
           throughText={throughText}
           timedOut={comparison.timedOut}
@@ -1662,7 +1752,7 @@ export function ResultView({
           onFold={() => setFolded((v) => !v)}
           page={flow ? null : selectedPage!}
           onPages={!flow && selected.repeats ? sidePagesOf(selected, comparison.pages) : null}
-          onSheets={!flow && selected.repeats ? sheetsOfPages(comparison.pages, pagesOf(selected), t) : ''}
+          onSheets={!flow && selected.repeats ? sheetsOfPages(comparison.pages, pagesOf(selected), t, versions) : ''}
           printed={printed}
           older={older.doc.display}
           newer={newer.doc.display}
@@ -1724,5 +1814,6 @@ export function ResultView({
         />
       )}
     </div>
+    </VersionsContext.Provider>
   );
 }

@@ -33,7 +33,7 @@ export function countParts(items: readonly ChangeItem[]): (part: ChangePart) => 
 }
 
 /** Lines, but for the marks a sheet explains, pages and what no rule explains have no words to tell them apart by. */
-const isWordless = (item: ChangeItem) => item.kind === 'unexplained' || (item.target === 'stroke' && !item.known?.mark) || item.target === 'page';
+const isWordless = (item: ChangeItem) => item.kind === 'unexplained' || (item.target === 'stroke' && !item.known?.mark) || item.target === 'page' || item.target === 'region';
 
 /** What changed in an item, wherever it is: the same for two items that say the same change. */
 function changeOf(item: ChangeItem): string {

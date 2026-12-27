@@ -5,7 +5,7 @@ import { isSameMark, markNames } from '../core/marks/name';
 import { numbersOf } from '../core/notes/numbers';
 import { keyOf } from '../core/tables/align';
 import { isUnitNote } from '../core/tables/unit';
-import { isRestyled, isWhole, styleChange, type ChangeItem, type ChangeKind, type ChangePart } from '../core/report';
+import { isOtherScan, isRestyled, isWhole, styleChange, type ChangeItem, type ChangeKind, type ChangePart } from '../core/report';
 import type { Messages } from '../i18n';
 import { searchKey } from '../state/listFilter';
 import { whereText } from './whereText';
@@ -515,9 +515,14 @@ export function markText({ kind, known }: ChangeItem, t: Messages, room: boolean
   return t.item.markChanged(names.old, names.new);
 }
 
+/** The colour of the chip beside an item: that of its marks. A scan that differs as a whole has none on the page, and an empty chip. */
+export const swatchOf = (item: ChangeItem): ChangeKind | 'page' => (isOtherScan(item) ? 'page' : item.kind);
+
 /** `stand`: put this in place of the item's (last) value. */
 function lineOf(item: ChangeItem, t: Messages, stand: string | null, options: ItemTextOptions): string {
+  if (isOtherScan(item)) return t.item.otherScan;
   if (item.kind === 'unexplained') return t.item.unexplained;
+  if (item.target === 'region') return item.kind === 'added' ? t.item.blockAdded : item.kind === 'removed' ? t.item.blockRemoved : t.item.blockChanged;
   if (item.target === 'page') {
     return item.kind === 'added' ? t.item.pageAdded : t.item.pageRemoved;
   }

@@ -653,10 +653,11 @@ interface Field {
 /**
  * What each sheet of a file is called (see SheetName); null for one that does
  * not say. `looks`: its pages in their order, null for one that was not read.
- * `file`: the name of the file, which often has the number or the title of a
- * single sheet in it: it only confirms what the sheet itself says.
+ * `fileOf`: the name of the file a page is in, which often has the number or
+ * the title of a single sheet in it: it only confirms what the sheet itself
+ * says, and only where no other sheet is in that file.
  */
-export function sheetNames(looks: readonly (SheetLook | null)[], file = ''): (SheetName | null)[] {
+export function sheetNames(looks: readonly (SheetLook | null)[], fileOf: (page: number) => string = () => ''): (SheetName | null)[] {
   const names: (SheetName | null)[] = looks.map(() => null);
   // Sheets of one size are of one set, if they are any.
   const sizes = new Map<string, number[]>();
@@ -665,11 +666,14 @@ export function sheetNames(looks: readonly (SheetLook | null)[], file = ''): (Sh
     const key = `${Math.round(look.size.width / 6)}x${Math.round(look.size.height / 6)}`;
     sizes.set(key, [...(sizes.get(key) ?? []), n]);
   }
+  const files = looks.map((_, n) => fileOf(n));
+  /** The name of a page's file, if that has no other page; else ''. */
+  const aloneIn = (page: number) => (files.indexOf(files[page]!) === files.lastIndexOf(files[page]!) ? files[page]! : '');
   for (const pages of sizes.values()) {
     const reads = readSet(
       pages.map((n) => looks[n]!),
     );
-    const told = namesOfSet(reads, file, pages.length === looks.length && looks.length === 1);
+    const told = namesOfSet(reads, pages.map(aloneIn));
     for (const [k, n] of pages.entries()) names[n] = told[k] ?? null;
   }
   const numbered = pageNumbers(looks, names);
@@ -826,13 +830,13 @@ const PART_OR_PROJECT =
   /^(?:MATERIAL|FINISH|TOLERANCES?|Werkstoff|材質|投影法|PROJECT(?: NAME| TITLE)?|JOB(?: NAME)?|CLIENT|工事名称?|工事件名|件名|物件名|工程名称|项目名称|Projekt|Bauvorhaben|Projet|Proyecto|Obra|Progetto|Projeto)\s*[:：.]?$/iu;
 
 /** What the sheets of one size are called. `alone`: the file is this one sheet. */
-function namesOfSet(reads: readonly (Read | null)[], file: string, alone: boolean): (SheetName | null)[] {
+function namesOfSet(reads: readonly (Read | null)[], files: readonly string[]): (SheetName | null)[] {
   const first = reads.find((read) => read !== null);
   if (!first) return reads.map(() => null);
   const sheets = reads.filter((read) => read !== null).length;
   const fields = fieldsOf(reads);
   const chosen = chosenFields(fields, sheets);
-  const inFile = (text: string) => alone && plain(text).length >= 2 && plain(file.replace(/\.pdf$/iu, '')).includes(plain(text));
+  const nameHas = (file: string, text: string) => plain(text).length >= 2 && plain(file.replace(/\.pdf$/iu, '')).includes(plain(text));
   /** Of a title that was told by what differs: all of it on this sheet, with the lines that stand on other sheets too (「… DETAILS」). */
   const whole = (field: Field, read: Read, own: Entry): string => {
     const lines = read.entries.filter((entry) => entry !== own && entry.turn === own.turn && containsPoint(field.box, center(entry.box)) && sameCell(entry.cell, own.cell) && Math.abs(entry.size - own.size) < ONE_SIZE * own.size);
@@ -848,6 +852,7 @@ function namesOfSet(reads: readonly (Read | null)[], file: string, alone: boolea
 
   return reads.map((read, sheet): SheetName | null => {
     if (!read) return null;
+    const inFile = (text: string) => nameHas(files[sheet]!, text);
     const said = (kind: LabelKind) => read.entries.filter(({ head }) => head === kind);
     const one = (some: Entry[], is: (text: string) => boolean) => (some.length === 1 && is(some[0]!.text) ? some[0]! : null);
     const differs = (field: Field | null) => field?.on.get(sheet) ?? null;

@@ -8,7 +8,7 @@ import {
 } from '../core/geometry';
 import { layerAt } from '../core/apart';
 import { registerRect, unregisterRect } from '../core/registration';
-import { changesInMoved, isOnPage, type ChangeItem, type ChangeKind, type ChangePart, type PageReport } from '../core/report';
+import { changesInMoved, isOnPage, isOtherScan, type ChangeItem, type ChangeKind, type ChangePart, type PageReport } from '../core/report';
 import type { Room } from '../core/room';
 import { lineBlocks } from './lineBlocks';
 
@@ -194,6 +194,8 @@ export function markersFor(
     // The same change on several pages stands at the same place on each of them.
     if (!isOnPage(item, page.index)) continue;
     if (item.kind === 'moved' && !options.showMoved) continue;
+    // All of the page is another: coloured over, nothing could be read on it.
+    if (isOtherScan(item)) continue;
     const spans = side === 'new' ? item.newSpans : item.oldSpans;
     const inMoved = changesInMoved(item);
     if (spans && inMoved.length > 0) {

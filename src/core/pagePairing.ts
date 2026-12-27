@@ -106,27 +106,11 @@ function alignRange(
 }
 
 /**
- * Pairs the pages of two files, keeping their order.
- *
- * First the pages that are recognisably the same sheet are paired: those that
- * share at least `minSimilarity` of what is on them, so that the paired pages
- * are as alike as possible in total. They fix which stretch of one file goes
- * with which stretch of the other. Then, between two such pairs, the pages
- * left on both sides are paired with each other as far as they go — a sheet
- * that was redrawn beyond recognition is still the sheet in that place — and
- * only what is left over on one side stands alone, as a page that was taken
- * out or put in.
- *
- * How alike two pages are is the share of their tokens they have in common,
- * where a token counts for less the more pages it is on: a header that every
- * sheet carries says nothing about which sheet it is. Two pages with nothing
- * on them to go by are paired by position.
+ * How alike each old page is to each new one (0…1), row by row: the share of
+ * their tokens they have in common, where a token counts for less the more
+ * pages it is on. Two pages with nothing on them are just alike enough.
  */
-export function pairPagesByContent(
-  older: readonly PageSignature[],
-  newer: readonly PageSignature[],
-  params: PairingParams,
-): PagePair[] {
+export function likenessOf(older: readonly PageSignature[], newer: readonly PageSignature[], params: PairingParams): Float64Array {
   const n = older.length;
   const m = newer.length;
 
@@ -165,6 +149,39 @@ export function pairPagesByContent(
       similarity[i * m + j] = union > 0 ? common / union : 0;
     }
   }
+  return similarity;
+}
+
+/**
+ * Pairs the pages of two files, keeping their order.
+ *
+ * First the pages that are recognisably the same sheet are paired: those that
+ * share at least `minSimilarity` of what is on them, so that the paired pages
+ * are as alike as possible in total. They fix which stretch of one file goes
+ * with which stretch of the other. Then, between two such pairs, the pages
+ * left on both sides are paired with each other as far as they go — a sheet
+ * that was redrawn beyond recognition is still the sheet in that place — and
+ * only what is left over on one side stands alone, as a page that was taken
+ * out or put in.
+ *
+ * How alike two pages are is the share of their tokens they have in common,
+ * where a token counts for less the more pages it is on: a header that every
+ * sheet carries says nothing about which sheet it is. Two pages with nothing
+ * on them to go by are paired by position.
+ *
+ * `mayStand`: whether what is left between two sure pairs may be the same
+ * sheet at all; not asked of the sure ones. Of several files put one after
+ * the other, a sheet of one is not that of another in its place.
+ */
+export function pairPagesByContent(
+  older: readonly PageSignature[],
+  newer: readonly PageSignature[],
+  params: PairingParams,
+  mayStand: (older: number, newer: number) => boolean = () => true,
+): PagePair[] {
+  const n = older.length;
+  const m = newer.length;
+  const similarity = likenessOf(older, newer, params);
 
   const sure = alignRange(0, n, 0, m, (i, j) => similarity[i * m + j]! - params.minSimilarity);
 
@@ -175,7 +192,7 @@ export function pairPagesByContent(
   let i = 0;
   let j = 0;
   const fill = (iEnd: number, jEnd: number) => {
-    pairs.push(...alignRange(i, iEnd, j, jEnd, (a, b) => 1 + similarity[a * m + b]! / (n + m)));
+    pairs.push(...alignRange(i, iEnd, j, jEnd, (a, b) => (mayStand(a, b) ? 1 + similarity[a * m + b]! / (n + m) : -1)));
   };
   for (const pair of sure) {
     if (pair.old === null || pair.new === null) continue;

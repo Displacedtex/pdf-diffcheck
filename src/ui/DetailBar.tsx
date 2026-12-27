@@ -3,7 +3,7 @@ import type { ChangeItem, HistoryText, PageReport, ReviewStatus, SidePages } fro
 import { BarTools, NoteAsk, Verdicts } from './BarParts';
 import { Crops, type Doc } from './Crops';
 import { HistoryFields } from './HistoryFields';
-import { itemParts, itemWhole } from './itemText';
+import { itemParts, itemWhole, swatchOf } from './itemText';
 import { isComposing } from './keys';
 import { changeToFit, cutToFit, placeToFit } from './listLine';
 import type { Printed } from './sheetText';
@@ -252,7 +252,7 @@ export function DetailBar({
       <div className="review">
         <div className="review-what">
           <div className="review-item" data-kind={item.kind} ref={itemRef}>
-            <span className="swatch" data-kind={item.kind} aria-hidden />
+            <span className="swatch" data-kind={swatchOf(item)} aria-hidden />
             <span className="review-side">
               {number !== undefined && <span className="review-number">#{number}</span>}
               {opens && (
@@ -324,7 +324,7 @@ export function DetailBar({
       {wholeOpen && (
         <div className="whole" id="detail-whole" role="region" aria-label={t.detail.wholeTitle(number)}>
           <div className="whole-head">
-            <span className="swatch" data-kind={item.kind} aria-hidden />
+            <span className="swatch" data-kind={swatchOf(item)} aria-hidden />
             <span className="whole-title">{t.detail.wholeTitle(number)}</span>
             <button type="button" className="whole-close" onClick={() => setReading(false)}>
               {t.detail.close}

@@ -3,7 +3,7 @@ import { eachItsOwn, tallyChanges, type ChangeTally } from '../core/alike';
 import type { ChangeItem, ReviewStatus } from '../core/report';
 import { noteOf, notesWith, type SharedNote } from '../state/picked';
 import { BarTools, NoteAsk, Verdicts } from './BarParts';
-import { changeParts, changeText, widthOf } from './itemText';
+import { changeParts, changeText, swatchOf, widthOf } from './itemText';
 import { isComposing, isSecondClick } from './keys';
 import { changeLine, type Fit } from './listLine';
 import { widthIn } from './textWidth';
@@ -84,7 +84,7 @@ function Changes(props: {
                 }}
               >
                 <span className="change-count">{t.several.count(items.length)}</span>
-                <span className="swatch" data-kind={items[0]!.kind} aria-hidden />
+                <span className="swatch" data-kind={swatchOf(items[0]!)} aria-hidden />
                 <span className="change-text">
                   <span>{body}</span>
                   {tail !== '' && <span>{tail}</span>}

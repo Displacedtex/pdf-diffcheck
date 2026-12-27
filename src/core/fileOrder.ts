@@ -4,24 +4,24 @@
 // so that they can tell them apart, and the names often say it.
 
 /** Words for the older and the newer of two versions, as names have them. */
-const OLDER_WORDS = ['旧', 'old', 'before', 'previous', 'prev', 'draft', '改訂前', '修正前', '変更前', '前回', '前年', '修订前', '修改前', '变更前', '初版', '初稿'];
-const NEWER_WORDS = ['新', 'new', 'after', 'current', 'latest', 'final', '改訂後', '修正後', '変更後', '今回', '本年', '今年', '確定', '修订后', '修改后', '变更后', '定稿'];
+export const OLDER_WORDS = ['旧', 'old', 'before', 'previous', 'prev', 'draft', '改訂前', '修正前', '変更前', '前回', '前年', '修订前', '修改前', '变更前', '初版', '初稿'];
+export const NEWER_WORDS = ['新', 'new', 'after', 'current', 'latest', 'final', '改訂後', '修正後', '変更後', '今回', '本年', '今年', '確定', '修订后', '修改后', '变更后', '定稿'];
 /**
  * Words for a change made to a version: the name that has one is the newer
  * (A-04_初版 and A-04_変更1, 契約書 and 契約書_改定版). Not where 前 follows:
  * 変更前 is the version before the change, and is among the words above.
  */
-const CHANGE_WORDS = ['改訂', '改定', '修正', '訂正', '変更', '修订', '修改', '变更', '更正'];
+export const CHANGE_WORDS = ['改訂', '改定', '修正', '訂正', '変更', '修订', '修改', '变更', '更正'];
 const CHANGED = new RegExp(`(${CHANGE_WORDS.join('|')})(?!前)`, 'u');
 
 /** The name has the word: a word in Latin letters whole, not inside another one (no "old" in "holder"). */
-function hasWord(name: string, word: string): boolean {
+export function hasWord(name: string, word: string): boolean {
   if (!/^[a-z]+$/u.test(word)) return name.includes(word);
   return new RegExp(`(^|[^a-z])${word}([^a-z]|$)`, 'u').test(name);
 }
 
 /** A name as it is compared: without its extension, full-width forms and capitals alike. */
-const stem = (name: string) => name.replace(/\.[^.]+$/u, '').normalize('NFKC').toLowerCase();
+export const stem = (name: string) => name.replace(/\.[^.]+$/u, '').normalize('NFKC').toLowerCase();
 
 /** The last number in a text, or null. */
 function lastNumber(text: string): number | null {

@@ -9,7 +9,7 @@ import { frame, line, sheet, table, upright, word } from './testSheet';
 const block = (rows: readonly (readonly [string, string])[]) => table(830, 842 - 26 - 16 * rows.length, [90, 240], rows);
 
 /** The names of the sheets of one file. */
-const namesOf = (sheets: readonly Drawing[], file = 'set.pdf'): (SheetName | null)[] => sheetNames(sheets.map((one) => lookAtSheet(one)), file);
+const namesOf = (sheets: readonly Drawing[], file = 'set.pdf'): (SheetName | null)[] => sheetNames(sheets.map((one) => lookAtSheet(one)), () => file);
 
 const round = frame(20, 20, 1150, 802);
 
@@ -258,7 +258,7 @@ describe('title blocks as files really have them', () => {
     const one = sheet({ lines: round }, block([['PROJECT', 'House on the hill'], ['DRAWING TITLE', 'GROUND FLOOR PLAN'], ['DRAWING NO.', 'HW/14/3/K2'], ['SCALE', '1:100']]));
     const drawn: Drawing = { ...one, words: [] };
     expect(namesOf([drawn])).toEqual([null]);
-    expect(sheetNames([lookAtSheet(drawn, one.words)], 'set.pdf')).toEqual([{ number: 'HW/14/3/K2', title: 'GROUND FLOOR PLAN' }]);
+    expect(sheetNames([lookAtSheet(drawn, one.words)], () => 'set.pdf')).toEqual([{ number: 'HW/14/3/K2', title: 'GROUND FLOOR PLAN' }]);
   });
 
   it('…and takes the strokes of those letters for no rules, though they lie a little off where the file says the text is', () => {
@@ -270,15 +270,15 @@ describe('title blocks as files really have them', () => {
     // Upright strokes of the first line of the title, 2 pt over its box, and the bar of a T of the second between the two lines.
     const strokes = [line(845, 716, 845, 724), line(870, 716, 870, 724), line(842, 728, 852, 728)];
     // Read as rules, they part the two lines of the title.
-    expect(sheetNames([lookAtSheet({ ...one, lines: [...one.lines, ...strokes] })], 'set.pdf')[0]?.title).not.toBe('KERB PAINTING (SHEET 2 OF 2)');
+    expect(sheetNames([lookAtSheet({ ...one, lines: [...one.lines, ...strokes] })], () => 'set.pdf')[0]?.title).not.toBe('KERB PAINTING (SHEET 2 OF 2)');
     const drawn: Drawing = { ...one, words: [], lines: [...one.lines, ...strokes] };
-    expect(sheetNames([lookAtSheet(drawn, one.words)], 'set.pdf')).toEqual([{ number: 'HW/14/3/K3', title: 'KERB PAINTING (SHEET 2 OF 2)' }]);
+    expect(sheetNames([lookAtSheet(drawn, one.words)], () => 'set.pdf')).toEqual([{ number: 'HW/14/3/K3', title: 'KERB PAINTING (SHEET 2 OF 2)' }]);
   });
 
   it('leaves unpainted text alone on a sheet that has painted text: it says something else there', () => {
     const one = sheet({ lines: round }, block([['PROJECT', 'House on the hill'], ['SCALE', '1:100'], ['DATE', '2024.03.01'], ['DRAWN BY', 'KM']]));
     const under = [word('DRAWING NO.', 833, 600, 7), word('X-99', 923, 600, 7)];
-    expect(sheetNames([lookAtSheet(one, under)], 'set.pdf')).toEqual([null]);
+    expect(sheetNames([lookAtSheet(one, under)], () => 'set.pdf')).toEqual([null]);
   });
 
   it('reads a rule that begins a little inside the text over it as one that goes past it', () => {

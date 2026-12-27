@@ -1,5 +1,5 @@
 import { searchKey } from '../core/find';
-import { movedAndChanged, type ChangeItem, type ChangeKind, type ReviewStatus } from '../core/report';
+import { isOtherScan, movedAndChanged, type ChangeItem, type ChangeKind, type ReviewStatus } from '../core/report';
 
 /** The kinds of thing that changed the list can be narrowed to: text in a table, other text, line segments, whole pages. */
 export type TargetFilter = 'text' | 'table' | 'stroke' | 'page';
@@ -77,16 +77,17 @@ export const isWords = (query: string): boolean => {
 /**
  * The item is of this kind, as the buttons of the list take kinds: text that
  * moved and was changed on the way is a change of its words as well as a move.
+ * Two scans that are not alike are of none: nobody can say what changed in them.
  */
 const isOfKind = (item: ChangeItem, kind: ChangeKind) =>
-  item.kind === kind || (kind === 'changed' && movedAndChanged(item));
+  (item.kind === kind && !isOtherScan(item)) || (kind === 'changed' && movedAndChanged(item));
 
 const hasNote = (item: ChangeItem) => item.review.note.trim() !== '';
 
 const hasStatus = (item: ChangeItem, status: StatusFilter) =>
   status === 'noted' ? hasNote(item) : item.review.status === status;
 
-/** What an item is among the targets: a change in a table, whatever else it is; text, a header or a footer; line segments; a page. Null for 未説明. */
+/** What an item is among the targets: a change in a table, whatever else it is; text, a header or a footer; line segments; a page. Null for 未説明, and for a block on a scan. */
 export function targetOf(item: ChangeItem): TargetFilter | null {
   if (item.table) return 'table';
   if (item.target === 'stroke' || item.target === 'page') return item.target;
@@ -166,7 +167,7 @@ export function facetCounts(items: readonly ChangeItem[], filter: ListFilter, se
     // Asked for, the numbers narrow what the other parts count.
     if (!test.numbers(item)) continue;
     if (target && status) {
-      counts.kind[item.kind]++;
+      if (!isOtherScan(item)) counts.kind[item.kind]++;
       if (movedAndChanged(item)) counts.kind.changed++;
     }
     const of = targetOf(item);

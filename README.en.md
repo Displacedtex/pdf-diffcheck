@@ -88,12 +88,12 @@ Pictures of the changed places, their text and position, and the sheet number an
 
 ## How to use it
 
-1. Open [the page](https://chichoarea.github.io/PDF-diffcheck/) and drop in both PDFs. If old and new are the wrong way round, press ⇄.
+1. Open [the page](https://chichoarea.github.io/PDF-diffcheck/) and drop in both PDFs. If old and new are the wrong way round, press ⇄. If every sheet is its own PDF, drop in the old folder and the new folder together, and the sheets are matched up for you.
 2. The tool works out whether they are drawings or documents and starts comparing. If it can't tell, it asks you. You can switch afterwards with "Drawings" and "Documents" at the top.
 3. Go through the list on the right. Hold the space bar to see the old version, and press Ctrl+F (⌘F on a Mac) to find text on the pages. If red and green look alike to you, tick "Color-blind mode" in the list for other colors.
 4. Mark items OK, Needs action or False alarm.
 5. If you have to write a change history, press "Draft text" (see [Draft the descriptions](#draft-the-descriptions-optional)).
-6. Press "Export" to save the list as a CSV, with the descriptions in it, and open it in Excel.
+6. Press "Export" to save the list as a CSV, with the descriptions in it, and open it in Excel. You can also save either PDF with the changes marked in it. Each mark carries what changed as a PDF comment.
 
 Your marks and the descriptions are gone once you close the tab. To carry on later, save the review record first (also under "Export"). Drop it in with the two PDFs next time, and everything is back.
 
@@ -103,12 +103,11 @@ It can miss things. Try it first on two files where you already know what change
 
 - Desktop or laptop only, with the window at least 1280 pixels wide.
 - Only tested in Chrome so far.
-- Two files at a time. If every sheet is its own PDF, merge them first.
-- No OCR. Scans are compared as images.
+- No OCR. Scans are compared as images: only larger changes are listed, such as stamps, handwriting and paragraphs. A change of a single word is mostly missed.
+- Chrome's PDF viewer leaves Chinese and Japanese characters out of the comments in a marked PDF. The marks themselves show correctly.
 - In contracts and reports only the text is compared. If a chart was replaced, you won't see it.
 - The tool can get drawings and documents wrong. When it has compared your files as documents, it says so above the list. Switch to "Drawings" if lines and pictures matter.
 - Changes in tables without borders tend to show up as lots of small items.
-- It can't export a marked-up PDF.
 
 ## Development
 

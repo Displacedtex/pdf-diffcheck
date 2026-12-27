@@ -14,11 +14,15 @@ import type { Room } from './room';
 export const REPORT_FORMAT = 'pdf-sabun.report';
 export const REPORT_VERSION = 1;
 
-/** 'unexplained': the pictures differ there and no other item accounts for it. */
+/**
+ * 'unexplained': the pictures differ there and no other item accounts for it;
+ * of a 'page', that the two are scans of pages that are not alike.
+ */
 export type ChangeKind = 'added' | 'removed' | 'changed' | 'moved' | 'unexplained';
 /**
  * 'stroke': lines and curves, possibly several neighbouring ones as one item.
- * 'region': an area of the page, for an unexplained difference.
+ * 'region': an area of the page: an unexplained difference, or what only one of
+ * two scans of the page has there (see scan/compare.ts).
  * 'header', 'footer': text that stands on page after page, compared once for
  * the whole file (flowing text only).
  * 'table': of a table ruled into cells: its cells, where both files have it
@@ -392,6 +396,14 @@ export interface PageReport {
    */
   imageShare?: { old: number; new: number };
   /**
+   * Both pages are scans, and were compared as such (see scan/compare.ts).
+   * `laid`: the old one could be laid on the new one, and `transform` says
+   * how; else the page as a whole is one item. `share`: how much of what is on
+   * the page both have (0…1). Not there where the pages are no scans, or
+   * the same.
+   */
+  scan?: { laid: boolean; share: number };
+  /**
    * What is drawn otherwise all over the page: the widths of its lines, or
    * their dashes (see pens.ts). Lines that differ in nothing else are no items.
    * Missing from a Report written before it was recorded, and from pages that
@@ -474,6 +486,21 @@ export interface FileReport extends FileDates {
   pageCount: number;
   /** No page holds any text or vector path: only pixels can be compared. */
   imageOnly: boolean;
+  /**
+   * Where the version is several files, they, in the order they were compared
+   * in, one after the other: pages are counted over all of them. `name` is
+   * then what the version goes by, `sha256` that of theirs, whatever their
+   * order, and the dates are the latest of any.
+   */
+  parts?: FilePart[];
+}
+
+/** One of the files of a version that is several. */
+export interface FilePart extends FileDates {
+  name: string;
+  sha256: string;
+  byteLength: number;
+  pageCount: number;
 }
 
 /** What the flowing-text comparison read of one page. */
@@ -589,6 +616,9 @@ export const isRestyled = (item: Pick<ChangeItem, 'target' | 'kind' | 'oldValue'
   item.oldValue !== null &&
   item.newValue !== null &&
   lettersOf(item.oldValue) === lettersOf(item.newValue);
+
+/** A page that is a scan in both files, of pages that are not alike: all there is to say is to look at them side by side. */
+export const isOtherScan = (item: Pick<ChangeItem, 'target' | 'kind'>): boolean => item.kind === 'unexplained' && item.target === 'page';
 
 /** An item whose values say it all: its parts are not listed one by one. */
 export const isWhole = (item: Pick<ChangeItem, 'kind' | 'sentence' | 'renumbered'>): boolean =>
@@ -796,6 +826,18 @@ export function picturedPages(report: Pick<Report, 'mode' | 'params' | 'pages' |
 }
 
 /**
+ * Page by page: the pages that are scans in both files, by their number in
+ * the new one: those whose two scans could be laid on one another, of which only blocks
+ * of ink are told, and those that are not alike. Null where there is none.
+ */
+export function scannedPages(report: Pick<Report, 'mode' | 'pages'>): { laid: SidePages; others: SidePages } | null {
+  if (report.mode !== 'fixed') return null;
+  const of = (laid: boolean): SidePages => ({ old: [], new: report.pages.flatMap((page) => (page.scan?.laid === laid ? (page.new ?? []) : [])) });
+  const found = { laid: of(true), others: of(false) };
+  return found.laid.new.length + found.others.new.length > 0 ? found : null;
+}
+
+/**
  * Page by page: the pages, by their number in the new file, whose lines are
  * drawn with other widths or other dashes all over (see PageReport.pens), and
  * which of the two. It is told once, for a note: it says how the sheet was put
@@ -890,9 +932,12 @@ export function summarize(items: readonly ChangeItem[], mode: CompareMode = 'fix
   if (mode === 'flow') return { changes: items.length, unexplained: 0, moved: 0 };
   let moved = 0;
   let unexplained = 0;
+  // Scans of pages that are not alike: how many differences there are cannot be said, and is not.
+  let others = 0;
   for (const item of items) {
     if (item.kind === 'moved') moved++;
+    else if (isOtherScan(item)) others++;
     else if (item.kind === 'unexplained') unexplained++;
   }
-  return { changes: items.length - moved - unexplained, unexplained, moved };
+  return { changes: items.length - moved - unexplained - others, unexplained, moved };
 }

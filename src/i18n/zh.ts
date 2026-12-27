@@ -39,7 +39,6 @@ export const zh: Messages = {
   },
   drop: {
     prompt: '拖入旧版和新版的 PDF',
-    tooMany: (free) => (free === 1 ? '只能再选一个' : '请只选要比较的两个 PDF'),
     pick: '选择文件',
     resumeHint: '如有上次导出的确认记录（JSON），和 PDF 一起拖入即可继续确认',
     kinds: '图纸还是文档由工具自动判断，判断不了时会让你选',
@@ -80,6 +79,26 @@ export const zh: Messages = {
     empty: (side) => `拖入${side === 'old' ? '旧版' : '新版'} PDF`,
     remove: '移除这个文件',
   },
+  stacks: {
+    enter: '每张图是单独的 PDF 时',
+    leave: '比较两个 PDF',
+    prompt: (side) => `把${side === 'old' ? '旧版' : '新版'} PDF 拖到这里`,
+    promptHint: '几个都行，也可以拖入整个文件夹',
+    add: '添加文件',
+    count: (files, pages) => `${files} 个文件，${pages} 页`,
+    removeAll: '全部移除',
+    leftOut: '不参与比较',
+    which: '请拖到旧版或新版的框里',
+    noPdf: '文件夹里没有 PDF',
+    start: '开始比较',
+    arranging: (done, total) => `正在对应图纸 ${done} / ${total} 页`,
+  },
+  files: {
+    inFolder: (folder, count) => `${folder}（${count} 个文件）`,
+    andMore: (first, more) => `${first} 等 ${more + 1} 个文件`,
+    stemAndMore: (first, more) => `${first}等${more + 1}个文件`,
+    page: (file, page) => `${file}　第 ${page} 页`,
+  },
   openFailure: {
     encrypted: '有密码保护，无法打开。请选择去掉密码的 PDF',
     corrupt: '无法作为 PDF 读取（文件已损坏，或者不是 PDF）',
@@ -106,6 +125,7 @@ export const zh: Messages = {
     holdSpace: '按住空格看旧版',
     spaceOnlySingle: '按住空格看旧版，只在“单页”下有效',
     turnedForOld: '要看旧版里的字，已切到“并排”',
+    turnedForScan: '已切到“并排”，方便对照这两页扫描件',
     toSingle: '切到单页',
     together: '一起滚动',
     togetherHint: '滚动一边，另一边也跟到同一段文字。取消勾选后，两边分开滚动',
@@ -145,7 +165,7 @@ export const zh: Messages = {
       text: '文字',
       table: '表格',
       stroke: '线条和符号',
-      page: '整页新增、删除',
+      page: '整页（新增、删除等）',
     },
     statuses: {
       label: '按状态筛选',
@@ -170,7 +190,8 @@ export const zh: Messages = {
     clearOthers: '取消其他筛选',
     running: (done, total) => `正在比较（${done} / ${total} 页）。比较完后才编号`,
     remaining: (left, total) => `还有 ${left} / ${total} 项未确认`,
-    withUnexplained: (count) => `（含未解释 ${count} 项）`,
+    withUnexplained: (count, wholePages) =>
+      `（含${[count > 0 ? `未解释 ${count} 项` : '', wholePages > 0 ? `整页不同 ${wholePages} 页` : ''].filter(Boolean).join('、')}）`,
     allReviewed: (total) => `${total} 项全部已确认`,
     reviewedBut: (total, moved) => `${total} 项全部已确认（另有 ${moved} 项仅移动的未确认）`,
     movedRemaining: (left, total) => `仅移动：还有 ${left} / ${total} 项未确认`,
@@ -205,6 +226,7 @@ export const zh: Messages = {
     swapAction: '交换后重新比较',
     ordered: (by) => `按${by === 'names' ? '文件名' : ' PDF 里记录的日期'}判断了新旧。反了的话，可以用上面的 ⇄ 交换`,
     none: '没有变更',
+    noneScanned: '没有找到成块的改动',
     noneCompared: '能比较的文字里没有变更',
     allPages: '显示全部页码',
     identical: '两个文件的内容完全相同',
@@ -216,6 +238,10 @@ export const zh: Messages = {
         : files.old
           ? '旧版 PDF 只有图像，读不出文字和线条。新版的文字和线条都会列成新增'
           : '新版 PDF 只有图像，读不出文字和线条。旧版的文字和线条都会列成删除',
+    scans: (pages, all = false) =>
+      `${sides(pages, all)}是扫描件或图片，只列出成块新增、删除或改动的内容，例如印章、手写、段落。只改一个词的地方大多找不出来`,
+    otherScans: (pages, all = false) => `${sides(pages, all)}是扫描件或图片，新旧两页整体都不一样，无法逐处列出改动`,
+    sideBySide: '并排对照',
     page: (old, now) =>
       old !== null && now !== null
         ? old === now
@@ -286,6 +312,10 @@ export const zh: Messages = {
     pageAdded: '新增页',
     pageRemoved: '删除页',
     unexplained: '未解释的差异',
+    blockAdded: '新增的内容（扫描件）',
+    blockRemoved: '删除的内容（扫描件）',
+    blockChanged: '改动的内容（扫描件）',
+    otherScan: '整页都不一样（扫描件）',
     separator: ' ／ ',
     header: (text) => `页眉：${text}`,
     footer: (text) => `页脚：${text}`,
@@ -422,6 +452,19 @@ export const zh: Messages = {
         : `全部 ${count} 项的清单（CSV，可用 Excel 打开）`,
     fileName: (oldName, newName, way) => `差异_${way}_${stems(oldName, newName)}`,
     shownSuffix: (narrowed) => (narrowed ? '_筛选' : '_不含仅移动'),
+    pdf: (side, shown, dismissed, files) =>
+      `带标记的${side === 'new' ? '新版' : '旧版'} PDF（${[
+        side === 'new' ? '发给别人、打印' : '看删掉了什么',
+        files === 1 ? '' : `${files} 个文件打包成 ZIP`,
+        shown === null ? '' : `只标显示中的 ${shown} 项`,
+        dismissed === 0 ? '' : `不含误报 ${dismissed} 项`,
+      ]
+        .filter(Boolean)
+        .join('，')}）`,
+    pdfSuffix: { old: '_标记_旧版', new: '_标记_新版' },
+    comment: (number, text, note) => `#${number} ${text}${note === '' ? '' : `\n备注：${note}`}`,
+    working: '生成中…',
+    pdfFailed: '未能生成带标记的 PDF',
   },
   draft: {
     none: '无',
@@ -555,6 +598,9 @@ export const zh: Messages = {
   resume: {
     waiting: (name, old, now) =>
       `已读入 ${name}。放入同样的两个 PDF（旧版 ${old}，新版 ${now}），比较完后确认状态和备注会恢复`,
+    waitingSeveral: (name, old, now) =>
+      `已读入 ${name}。放入当时比较的全部 PDF（旧版 ${old}，新版 ${now}），比较完后确认状态和备注会恢复`,
+    allIn: (name) => `已读入 ${name}，并把当时比较的 PDF 分到了旧版和新版。按「开始比较」，比较完后确认状态和备注会恢复`,
     applied: (name, applied, written, missing) =>
       (applied === 0 && written === 0 && missing === 0
         ? `${name} 里没有确认状态和备注`
@@ -583,7 +629,7 @@ export const zh: Messages = {
   newComparison: {
     button: '比较其他文件',
     discards: '没有存进确认记录（JSON）的确认状态、备注等会丢失。要比较其他文件吗？',
-    withDropped: (count) => (count === 1 ? '用这个 PDF 开始新的比较吗？当前结果会关闭，另一个 PDF 在下一页选' : '用这两个 PDF 开始新的比较吗？当前结果会关闭'),
+    withDropped: (count) => (count === 1 ? '用这个 PDF 开始新的比较吗？当前结果会关闭，另一个 PDF 在下一页选' : `用这${count === 2 ? '两' : ` ${count} `}个 PDF 开始新的比较吗？当前结果会关闭`),
     lost: '没有存进确认记录（JSON）的确认状态、备注等会丢失。',
     start: '开始比较',
     stay: '留在当前结果',
@@ -598,6 +644,7 @@ export const zh: Messages = {
       unexplained: '未解释',
     },
     sheet: ['图号', '图名'],
+    files: ['旧文件', '新文件'],
     printed: ['旧版纸面页码', '新版纸面页码'],
     place: '位置',
     strokes,
@@ -605,7 +652,9 @@ export const zh: Messages = {
     markTurned: turnedTo,
     figure: (lines, texts) => `图（线段 ${lines} 条${texts > 0 ? `、文字 ${texts} 处` : ''}）`,
     figureScaled: (percent) => `图的大小 ${percent}%`,
+    region: '图像的一部分',
     page: '整页',
+    otherScan: '整页不同',
     movedText: '移动',
     apart: (kind) => `${kind}（内容的改动另行列出）`,
     restyled: '格式变更',

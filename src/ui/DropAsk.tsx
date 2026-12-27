@@ -26,7 +26,6 @@ export function DropAsk({ names, unsaved, onStart, onLeave }: Props) {
     // it, must not be the answer that loses the review.
     stayRef.current!.focus();
   }, []);
-  const tooMany = names.length > 2;
   return (
     <dialog
       className="drop-ask"
@@ -38,22 +37,20 @@ export function DropAsk({ names, unsaved, onStart, onLeave }: Props) {
       onKeyUp={(event) => event.stopPropagation()}
     >
       <p className="drop-ask-title" id={id}>
-        {tooMany ? t.drop.tooMany(2) : t.newComparison.withDropped(names.length)}
+        {t.newComparison.withDropped(names.length)}
       </p>
       <ul className="drop-ask-names">
         {names.map((name, at) => (
           <li key={at}>{name}</li>
         ))}
       </ul>
-      {unsaved && !tooMany && <p className="drop-ask-lost">{t.newComparison.lost}</p>}
+      {unsaved && <p className="drop-ask-lost">{t.newComparison.lost}</p>}
       <div className="drop-ask-buttons">
-        {!tooMany && (
-          <button type="button" className="drop-ask-start" onClick={onStart}>
-            {t.newComparison.start}
-          </button>
-        )}
+        <button type="button" className="drop-ask-start" onClick={onStart}>
+          {t.newComparison.start}
+        </button>
         <button type="button" ref={stayRef} onClick={onLeave}>
-          {tooMany ? t.ai.close : t.newComparison.stay}
+          {t.newComparison.stay}
         </button>
       </div>
     </dialog>

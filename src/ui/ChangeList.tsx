@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
+  isOtherScan,
   isRestyled,
   movedAndChanged,
   pageRuns,
@@ -39,13 +40,14 @@ import {
 } from '../state/navigation';
 import { allPicked, type Picked } from '../state/picked';
 import type { ResumeNote } from '../state/resume';
-import { itemText, widthOf } from './itemText';
+import { itemText, swatchOf, widthOf } from './itemText';
 import { NOT_HELD, heldIn, isComposing, isSecondClick, type Held } from './keys';
 import { listLine, namesLeftOut, placeToFit, type Fit } from './listLine';
 import { NOTE_MARK, STATUS_MARK, marked } from './marks';
 import { widthIn } from './textWidth';
 import { PaletteSwitch } from './PaletteSwitch';
 import { useMessages } from './useMessages';
+import { fileOfPage, fileOfPair, filesOfPair, useVersions } from './fileText';
 import { printedText, sheetOfPair } from './sheetText';
 import { whereText } from './whereText';
 
@@ -128,6 +130,10 @@ interface Props {
   running: { done: number; total: number } | null;
   /** Which of the files hold nothing but pictures (see FileReport.imageOnly). */
   imageOnly: { old: boolean; new: boolean } | null;
+  /** Page by page: pages that are scans in both files, and were compared as such (see scannedPages)… */
+  scanned: { laid: SidePages; others: SidePages } | null;
+  /** …and the way to 並列, for those that can only be looked at; null where they are side by side already. */
+  onSideBySide: (() => void) | null;
   /** The two files are the same, byte for byte. */
   identical: boolean;
   /** Back to the empty page, to choose other files. */
@@ -280,7 +286,7 @@ const Row = memo(function Row(props: {
         title={[text, place, toldInFull(item, t)].filter(Boolean).join('\n')}
         onClick={(event) => onPress(item, heldIn(event))}
       >
-        <span className="swatch" data-kind={item.kind} title={kindName} />
+        <span className="swatch" data-kind={swatchOf(item)} title={isOtherScan(item) ? undefined : kindName} />
         <span className="item-text">{line.body}</span>
         {line.tail !== '' && <span className="item-tail">{line.tail}</span>}
         {pages !== '' && <span className="item-pages">{pages}</span>}
@@ -389,6 +395,7 @@ export function ChangeList(props: Props) {
   const flow = props.mode === 'flow';
   const t = useMessages();
   const summary = useMemo(() => summarize(items, props.mode), [items, props.mode]);
+  const wholePages = useMemo(() => items.filter(isOtherScan).length, [items]);
   const groups = useMemo(() => groupItems(listed), [listed]);
   const rows = useMemo(() => listRows(groups), [groups]);
   const rowOf = useMemo(() => {
@@ -472,9 +479,12 @@ export function ChangeList(props: Props) {
     sticky: stickyRef.current?.offsetHeight ?? 0,
   });
 
-  /** A page by the numbers the two files have for it. */
+  const versions = useVersions();
+  /** A page by the numbers the two files have for it; where a version is several files, by the one it is in. */
   const pageName = (index: number) => {
     const page = pages[index];
+    const file = fileOfPair(versions, page, t);
+    if (file !== '') return file;
     const number = (at: number | null | undefined) => (at == null ? null : at + 1);
     return t.list.page(number(page?.old), number(page?.new));
   };
@@ -485,15 +495,24 @@ export function ChangeList(props: Props) {
         ? t.list.repeated
         : // Flowing text is listed by the pages of the new file.
           flow
-          ? t.list.page(null, page + 1)
+          ? fileOfPage(versions.new, page, t) || t.list.page(null, page + 1)
           : pageName(page);
-  /** What the sheet of a page is called on its own paper (see sheetOfPair), or in flowing text the number printed on it; '' where it does not say. */
+  /** What the sheet of a page is called on its own paper (see sheetOfPair), or in flowing text the number printed on it, where it does not go by its file; '' where it does not say. */
   const sheetHere = (page: GroupPage) =>
-    typeof page !== 'number' ? '' : flow ? printedText(props.printed, page, t) : sheetOfPair(pages[page], t);
+    typeof page !== 'number' || (flow && versions.new.parts) ? '' : flow ? printedText(props.printed, page, t) : sheetOfPair(pages[page], t, versions);
   /** A page with what its sheet is called, in one: for what is read out, and shown under the pointer. */
   const headingWhole = (page: GroupPage) => {
     const sheet = sheetHere(page);
     return sheet === '' ? headingText(page) : t.sheet.called(headingText(page), sheet);
+  };
+  /** The heading names a file, and not a page of one. */
+  const isFile = (page: GroupPage) =>
+    typeof page === 'number' && (flow ? versions.new.parts !== undefined : fileOfPair(versions, pages[page], t) !== '');
+  /** Of a sheet whose file has another name in each version: both, and what it is called. */
+  const filesOfRow = (page: GroupPage) => {
+    if (typeof page !== 'number' || flow) return '';
+    const files = filesOfPair(versions, pages[page], t);
+    return files.includes('\n') ? [sheetHere(page), files].filter(Boolean).join('\n') : '';
   };
   /**
    * In words what it does, with how many: a box over boxes did not say which
@@ -525,10 +544,11 @@ export function ChangeList(props: Props) {
    */
   const heading = (row: ListRow, copy = false) => (
     <>
-      <span className="page-group-name" title={headingWhole(row.page)}>
+      <span className="page-group-name" title={filesOfRow(row.page) || headingWhole(row.page)}>
         {/* What people call the sheet by comes first, and louder than the page it has in the file. */}
         {sheetHere(row.page) !== '' && <span className="page-group-sheet">{sheetHere(row.page)}</span>}
-        <span className="page-group-page">{headingText(row.page)}</span>
+        {/* So does the file it is, where that is all it is called by. */}
+        <span className={sheetHere(row.page) === '' && isFile(row.page) ? 'page-group-sheet' : 'page-group-page'}>{headingText(row.page)}</span>
       </span>
       {pickButton(groups.find((group) => group.page === row.page)?.items ?? [], headingWhole(row.page), copy)}
       {row.needsAction! > 0 && (
@@ -694,9 +714,10 @@ export function ChangeList(props: Props) {
   // words for "all reviewed" are the longer).
   const openText =
     // The number above counts 追加・削除・変更 only: this one has 未説明
-    // too, and says so, or the two do not agree.
+    // too, and the scans that differ as a whole, and says so, or the two do
+    // not agree.
     t.list.remaining(Math.max(open, 1), total) +
-    (!flow && summary.unexplained > 0 ? t.list.withUnexplained(summary.unexplained) : '');
+    (!flow && summary.unexplained + wholePages > 0 ? t.list.withUnexplained(summary.unexplained, wholePages) : '');
   const doneText = moved > 0 && movedOpen > 0 && !showMoved ? t.list.reviewedBut(total, movedOpen) : t.list.allReviewed(total);
   const movedShown = !flow && showMoved && moved > 0;
 
@@ -842,8 +863,26 @@ export function ChangeList(props: Props) {
           {/* Flowing text was asked for: why the switch above says the other way. */}
           {props.noText && <p className="list-alert">{t.list.noText}</p>}
           {/* A file of pictures alone: which one, and why the other one is listed as added or removed. */}
-          {props.imageOnly && (props.imageOnly.old || props.imageOnly.new) && (
+          {props.imageOnly && (props.imageOnly.old || props.imageOnly.new) && !(props.scanned && props.imageOnly.old && props.imageOnly.new) && (
             <p className="list-alert">{t.list.imageOnly(props.imageOnly)}</p>
+          )}
+          {/* Scans: of which pages nothing can be listed, and what to do; of which only blocks are. */}
+          {props.scanned && some(props.scanned.others) && (
+            <p className="list-alert">
+              {t.list.otherScans(props.scanned.others, allPages)}
+              {morePages(props.scanned.others)}
+              {props.onSideBySide && (
+                <button type="button" className="list-more" onClick={props.onSideBySide}>
+                  {t.list.sideBySide}
+                </button>
+              )}
+            </p>
+          )}
+          {props.scanned && some(props.scanned.laid) && (
+            <p className="list-alert">
+              {t.list.scans(props.scanned.laid, allPages)}
+              {morePages(props.scanned.laid)}
+            </p>
           )}
           {/* Page by page: why the text on these pages is listed as lines. */}
           {props.outlined && some(props.outlined) && (
@@ -881,7 +920,9 @@ export function ChangeList(props: Props) {
                 ? t.list.identical
                 : props.textless && some(props.textless)
                   ? t.list.noneCompared
-                  : t.list.none}
+                  : props.scanned
+                    ? t.list.noneScanned
+                    : t.list.none}
             </p>
           )}
           {/* The same file twice is most likely the wrong file: what to do then. */}

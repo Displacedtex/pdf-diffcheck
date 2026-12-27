@@ -75,8 +75,6 @@ export const ja = {
   },
   drop: {
     prompt: '旧版と新版のPDFをドロップ',
-    /** More files were dropped or chosen than there are free slots: none of them was taken. */
-    tooMany: (free: number): string => (free === 1 ? 'あと1つだけ選んでください' : '比べる2つのPDFだけを選んでください'),
     /** Opens the system's own window for choosing files: for those who cannot drag, or do not know to. */
     pick: 'ファイルを選ぶ',
     /** Under the button to choose files: a record from last time goes in with the PDFs. */
@@ -130,6 +128,34 @@ export const ja = {
     /** The button that takes a file out of its slot (shown as ×), for a screen reader and on hover. */
     remove: 'このファイルを外す',
   },
+  /** The empty page where each version is several files: a sheet to a file. */
+  stacks: {
+    /** The way there from the page for two files, and back. */
+    enter: 'PDF が図面ごとに分かれているとき',
+    leave: '2つのPDFを比べる',
+    prompt: (side: 'old' | 'new') => `${side === 'old' ? '旧版' : '新版'}のPDFをここにドロップ`,
+    promptHint: 'いくつでも、フォルダーごとでも入れられます',
+    add: 'ファイルを追加',
+    count: (files: number, pages: number) => `${files} ファイル・${pages} ページ`,
+    removeAll: 'すべて外す',
+    /** After why a file cannot be opened: the others are compared without it. */
+    leftOut: '比較に含めません',
+    /** Dropped beside the piles, with files on both: which one is meant is not guessed. */
+    which: '旧版か新版の枠にドロップしてください',
+    noPdf: 'フォルダーに PDF がありません',
+    start: '比較する',
+    arranging: (done: number, total: number) => `図面の対応を調べています ${done} / ${total} ページ`,
+  },
+  /** Versions that are several files. */
+  files: {
+    /** What such a version goes by: its folder, or its first file and how many more there are. */
+    inFolder: (folder: string, count: number) => `${folder}（${count} ファイル）`,
+    andMore: (first: string, more: number) => `${first} ほか ${more} ファイル`,
+    /** …in the name of a file exported. */
+    stemAndMore: (first: string, more: number) => `${first}ほか${more}件`,
+    /** A page of a file that has several. */
+    page: (file: string, page: number) => `${file}　${page} ページ目`,
+  },
   openFailure: {
     encrypted: 'パスワードで保護されているため開けません。パスワードを外したPDFを選んでください',
     corrupt: 'PDFとして読み込めません（破損しているか、PDFではありません）',
@@ -164,6 +190,8 @@ export const ja = {
     spaceOnlySingle: 'Space長押しで旧を見られるのは「単体」のときです',
     /** 単体 was left for 並列, to show words found in the old file. */
     turnedForOld: '旧の中の文字を見せるため「並列」にしました',
+    /** …to show two scans that can only be looked at. */
+    turnedForScan: 'スキャンの2ページを見比べるため「並列」にしました',
     toSingle: '単体にする',
     /** 並列 of a document: the switch for scrolling both files in step, and what it does. */
     together: '一緒にスクロール',
@@ -225,7 +253,7 @@ export const ja = {
       text: '文字',
       table: '表',
       stroke: '線・記号',
-      page: 'ページの追加・削除',
+      page: 'ページ全体（追加・削除など）',
     },
     /** The choice of state. */
     statuses: {
@@ -270,7 +298,8 @@ export const ja = {
      */
     remaining: (left: number, total: number) => `未確認 残り ${left} / ${total}`,
     /** After it, where the number to review has 未説明 in it besides 追加・削除・変更. */
-    withUnexplained: (count: number) => `（未説明 ${count} 件を含む）`,
+    withUnexplained: (count: number, wholePages: number) =>
+      `（${[count > 0 ? `未説明 ${count} 件` : '', wholePages > 0 ? `全体が違う ${wholePages} ページ` : ''].filter(Boolean).join('、')}を含む）`,
     allReviewed: (total: number) => `${total} 件すべて確認済み`,
     /** …but for text and lines that only moved, kept folded away. */
     reviewedBut: (total: number, moved: number) => `${total} 件すべて確認済み（ほかに移動のみ ${moved} 件が未確認）`,
@@ -328,6 +357,8 @@ export const ja = {
     ordered: (by: 'dates' | 'names'): string =>
       `${by === 'names' ? 'ファイル名' : 'PDFに記録された日付'}から旧版と新版を判断しました。逆なら上の ⇄ で入れ替えられます`,
     none: '変更なし',
+    /** …where pages were compared as scans: only blocks are looked for there. */
+    noneScanned: 'まとまった変更は見つかりませんでした',
     /** Flowing text with pages that could not be compared: nothing changed in the rest. */
     noneCompared: '比べられた文章には変更がありません',
     /** Under a note that names some of the pages and says 「ほか N ページ」: names all of them. */
@@ -348,6 +379,13 @@ export const ja = {
         : files.old
           ? '旧のPDFは画像だけで、文字も線も読み取れません。新の文字と線は、すべて追加として並びます'
           : '新のPDFは画像だけで、文字も線も読み取れません。旧の文字と線は、すべて削除として並びます',
+    /** Page by page: pages that are scans in both files (see scannedPages): what is listed of them, and what is not… */
+    scans: (pages: SidePages, all = false): string =>
+      `${sides(pages, all)}はスキャンなどの画像です。印や書き込み、段落など、まとまって増えた・消えた・変わった部分だけを一覧に出しています。1語だけの変更はほとんど見つけられません`,
+    /** …and those that are not alike, with a way to see them side by side. */
+    otherScans: (pages: SidePages, all = false): string =>
+      `${sides(pages, all)}はスキャンなどの画像で、旧と新がページ全体で違うため、変更箇所を一覧にできません`,
+    sideBySide: '並列で見比べる',
     /** The page numbers in each file (from 1); null where a file has no such page. */
     page: (old: number | null, now: number | null) =>
       old !== null && now !== null
@@ -460,6 +498,12 @@ export const ja = {
     pageAdded: 'ページ追加',
     pageRemoved: 'ページ削除',
     unexplained: '未説明の差分',
+    /** Two scans of a page: a block that only one of them has, or that is another in each. No words can be read in it. */
+    blockAdded: '追加された部分（スキャン）',
+    blockRemoved: '削除された部分（スキャン）',
+    blockChanged: '変わった部分（スキャン）',
+    /** …and of pages that are not alike, the page. */
+    otherScan: '全体が違うページ（スキャン）',
     /** Flowing text: stands between the changes of one sentence, which are one item. */
     separator: ' ／ ',
     header: (text: string) => `ヘッダー：${text}`,
@@ -719,6 +763,27 @@ export const ja = {
     fileName: (oldName: string, newName: string, way: string) => `差分_${way}_${stems(oldName, newName)}`,
     /** After the name of a CSV of what is shown only: narrowed, or only without 移動のみ, as the list is to begin with. */
     shownSuffix: (narrowed: boolean): string => (narrowed ? '_絞り込み' : '_移動のみを除く'),
+    /**
+     * One of the two files with the changes marked in it. `shown`: how many
+     * are, where the list leaves some out; `dismissed`: how many of those it
+     * shows are not, as they were found to be no change. A version of several
+     * `files` is as many, in one ZIP.
+     */
+    pdf: (side: 'old' | 'new', shown: number | null, dismissed: number, files: number): string =>
+      `印を付けた${side === 'new' ? '新' : '旧'}のPDF（${[
+        side === 'new' ? '人に渡す・印刷する' : '消えた箇所を見る',
+        files === 1 ? '' : `${files} ファイルを ZIP で`,
+        shown === null ? '' : `表示中の ${shown} 件のみ`,
+        dismissed === 0 ? '' : `誤検出 ${dismissed} 件を除く`,
+      ]
+        .filter(Boolean)
+        .join('、')}）`,
+    pdfSuffix: { old: '_印付き_旧', new: '_印付き_新' } as Record<'old' | 'new', string>,
+    /** What a mark in it says when it is opened: the item as the list has it, with its number, and the note given to it. */
+    comment: (number: number, text: string, note: string): string => `#${number} ${text}${note === '' ? '' : `\nメモ：${note}`}`,
+    /** On the button while a PDF is being written. */
+    working: '作成中…',
+    pdfFailed: '印を付けたPDFを作成できませんでした',
   },
   /** What the tool writes of a change by itself (see core/draft.ts), in Japanese whatever the page is in where the sheets are. */
   draft: {
@@ -873,6 +938,11 @@ export const ja = {
     /** On the empty page, once it is read: what to put in with it. */
     waiting: (name: string, old: string, now: string) =>
       `${name} を読み込みました。同じ2つのPDF（旧 ${old}、新 ${now}）を入れると、比べ終わったところで確認状態とメモが戻ります`,
+    /** …of versions that were several files. */
+    waitingSeveral: (name: string, old: string, now: string) =>
+      `${name} を読み込みました。そのとき比べたPDF（旧 ${old}、新 ${now}）をすべて入れると、比べ終わったところで確認状態とメモが戻ります`,
+    /** …and they are all in, each with its version. */
+    allIn: (name: string) => `${name} を読み込み、そのとき比べたPDFを旧と新に分けました。「比較する」を押すと、比べ終わったところで確認状態とメモが戻ります`,
     /** `applied` items got their marks back, `written` their text for the change history; the changes of `missing` more were not found. */
     applied: (name: string, applied: number, written: number, missing: number) =>
       (applied === 0 && written === 0 && missing === 0
@@ -909,7 +979,7 @@ export const ja = {
     /** Asked first when there are marks not saved in a record (JSON). */
     discards: '確認の記録（JSON）に保存していない確認状態やメモなどは失われます。新しい比較を始めますか？',
     /** PDFs were dropped on the result page: asked before it is left for them; what is lost then, and the two answers. */
-    withDropped: (count: number): string => (count === 1 ? 'このPDFで新しい比較を始めますか？今の結果は閉じます。もう1つは次の画面で選べます' : 'この2つのPDFで新しい比較を始めますか？今の結果は閉じます'),
+    withDropped: (count: number): string => (count === 1 ? 'このPDFで新しい比較を始めますか？今の結果は閉じます。もう1つは次の画面で選べます' : `この${count === 2 ? '2つ' : ` ${count} 個`}のPDFで新しい比較を始めますか？今の結果は閉じます`),
     lost: '確認の記録（JSON）に保存していない確認状態やメモなどは失われます。',
     start: '始める',
     stay: '今の結果に戻る',
@@ -925,6 +995,8 @@ export const ja = {
     } satisfies Record<ChangeKind, string>,
     /** Page by page: the columns that say which sheet a change is on, there where a title block says it: its number and its title… */
     sheet: ['図番', '図名'] satisfies CsvLabels['sheet'],
+    /** Where a version is several files: the columns that name the one a change is in. */
+    files: ['旧ファイル', '新ファイル'] satisfies CsvLabels['files'],
     /** …and, of pages without a title block, the number printed on the page in each file. */
     printed: ['旧の紙面ページ番号', '新の紙面ページ番号'] satisfies CsvLabels['printed'],
     /** Page by page: the column that says where on its sheet a change is (the words for that: see `where`). */
@@ -934,7 +1006,9 @@ export const ja = {
     markTurned: turnedTo,
     figure: (lines: number, texts: number) => `図（線分 ${lines}本${texts > 0 ? `、文字 ${texts}件` : ''}）`,
     figureScaled: (percent: number) => `図の大きさ ${percent}%`,
+    region: '画像の一部',
     page: 'ページ',
+    otherScan: '全体が違う',
     movedText: '移動',
     /** Page by page: a note or a table that moved, or is laid out otherwise, and says something else too (see item.contentsApart). */
     apart: (kind: string) => `${kind}（内容の変更は別の行）`,

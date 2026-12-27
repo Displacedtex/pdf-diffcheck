@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { PdfDocument, RenderJob, RenderRegion } from '../core/engine';
 import type { Size } from '../core/geometry';
 import { DEFAULT_PARAMS } from '../core/params';
-import type { ChangeItem, PageReport } from '../core/report';
+import { isOtherScan, type ChangeItem, type PageReport } from '../core/report';
 import { cropRegions, flowCropRegions, lookAt, regionSeen, type Look } from '../viewer/crop';
 import { flowMarkers } from '../viewer/flowMarkers';
 import { listenGestures, pointIn } from '../viewer/gestures';
@@ -10,6 +10,7 @@ import { caretPath, pad } from '../viewer/MarkerLayer';
 import { cropMarks, largestFirst, markClass, type Marker } from '../viewer/markers';
 import { PictureWorker } from '../viewer/PictureWorker';
 import { wheelFactor, type ViewTransform } from '../viewer/viewMath';
+import { fileOfPage, useVersions } from './fileText';
 import { printedText, sheetText, type Printed } from './sheetText';
 import { usePalette } from './palette';
 import { useMessages } from './useMessages';
@@ -244,7 +245,7 @@ export function Crops(props: {
   // the pixels that differ are marked on both crops in the colours of 重ね,
   // red on the old one and green on the new one, once both are drawn; worked
   // out by the picture worker.
-  const unexplained = page !== null && item.kind === 'unexplained' && item.newBox !== null;
+  const unexplained = page !== null && item.kind === 'unexplained' && !isOtherScan(item) && item.newBox !== null;
   // Of one item in one set of colours: what comes back of another is let go.
   const { palette } = usePalette();
   const tinted = `${id} ${palette}`;
@@ -301,10 +302,13 @@ export function Crops(props: {
   }, [palette]);
   const tint = (side: Side) => (tints && tints.subject === tinted ? tints[side] : null);
 
+  const versions = useVersions();
   const label = (side: 'old' | 'new') => {
     const at = page ? null : regions[side];
     // Page by page: which of the two files, and what the sheet is called in it.
     const index = page?.[side] ?? null;
+    const file = fileOfPage(versions[side], page ? index : at?.pageIndex, t);
+    if (file !== '') return t.sheet.side(t.slot[side], file);
     const sheet = page && index !== null ? sheetText(page.sheet?.[side], index + 1, t) : '';
     if (sheet !== '') return t.sheet.side(t.slot[side], sheet);
     if (!at) return side === 'old' ? t.slot.old : t.slot.new;

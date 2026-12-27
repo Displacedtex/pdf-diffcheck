@@ -5,11 +5,14 @@ import type { Absorbed } from '../core/repeats';
 
 // Messages between the page and the pipeline worker.
 
-export interface PipelineInput {
-  name: string;
-  /** Transferred: the sender's copy is gone after posting. */
-  bytes: Uint8Array;
-}
+export type PipelineInput =
+  | {
+      name: string;
+      /** Transferred: the sender's copy is gone after posting. */
+      bytes: Uint8Array;
+    }
+  /** A version that is several files, in the order they are compared in: each is read where it is needed. */
+  | { name: string; files: readonly File[] };
 
 export interface PipelineRequest {
   type: 'run';
@@ -20,6 +23,23 @@ export interface PipelineRequest {
   /** Where pdf.js's data files (cmaps, fonts, …) are served, same origin. */
   assetBase: string;
 }
+
+/**
+ * Versions that are several files: in which order to put them (see
+ * files/arrange.ts), asked before they are compared or shown.
+ */
+export interface ArrangeRequest {
+  type: 'arrange';
+  old: readonly { file: File; pageCount: number }[];
+  new: readonly { file: File; pageCount: number }[];
+  assetBase: string;
+}
+
+export type ArrangeEvent =
+  | { type: 'arranging'; done: number; total: number }
+  /** Places in the lists sent. */
+  | { type: 'arranged'; order: { old: number[]; new: number[] } }
+  | { type: 'error'; message: string };
 
 export type PipelineEvent =
   /** Both files are open: when each says it was made and last changed. */
