@@ -8,8 +8,10 @@ import type {
   RawText,
   RasterRegion,
 } from '../core/engine';
+import type { Quarters } from '../core/turn';
 import { toOpenError } from './openError';
 import { datesOf, type PdfDateReader } from './pdfjsDates';
+import { facing } from './pdfjsFacing';
 import { contextOfItems, interpretOperators, type OpsTable } from './pdfjsGraphics';
 import { notedTexts, type PdfjsAnnotation } from './pdfjsNoted';
 import { toRawText, type PdfjsTextItem, type PdfjsTextStyle, type TextGeometry } from './pdfjsText';
@@ -105,18 +107,18 @@ class PdfjsExtractionDocument implements ExtractionDocument {
     return result;
   }
 
-  extract(pageIndex: number): Promise<PageContent> {
-    return this.#inTurn(() => this.#extract(pageIndex));
+  extract(pageIndex: number, turn?: Quarters): Promise<PageContent> {
+    return this.#inTurn(() => this.#extract(pageIndex, turn));
   }
 
   rasterize(region: RasterRegion, width: number, height: number): Promise<Uint8ClampedArray> {
     return this.#inTurn(() => this.#rasterize(region, width, height));
   }
 
-  async #extract(pageIndex: number): Promise<PageContent> {
+  async #extract(pageIndex: number, turn?: Quarters): Promise<PageContent> {
     const page = await this.#doc.getPage(pageIndex + 1);
     try {
-      const viewport = page.getViewport({ scale: 1 }).transform as number[];
+      const viewport = page.getViewport({ scale: 1, rotation: facing(page, turn) }).transform as number[];
       this.#layers ??= this.#doc.getOptionalContentConfig();
       const [content, operators, layers, annotations] = await Promise.all([
         // Raw strings: Unicode normalisation is the pipeline's job (NFKC).
@@ -165,7 +167,7 @@ class PdfjsExtractionDocument implements ExtractionDocument {
       await page.render({
         canvas: target.canvas as never,
         canvasContext: target.context as never,
-        viewport: page.getViewport({ scale: region.scale }),
+        viewport: page.getViewport({ scale: region.scale, rotation: facing(page, region.turn) }),
         // Applied after the viewport: stretches downwards where asked, and
         // brings the region's corner to the origin.
         transform: [1, 0, 0, scaleY / region.scale, -region.x * region.scale, -region.y * scaleY],

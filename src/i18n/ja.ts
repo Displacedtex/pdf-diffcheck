@@ -428,6 +428,9 @@ export const ja = {
       ]
         .filter(Boolean)
         .join('。'),
+    /** Page by page: pages that were turned to lie as the other version's do (see PageReport.turned). */
+    turned: (pages: SidePages, all = false): string =>
+      `${sides(pages, all)}は、旧と新で図面の向きが違うため、回転して向きをそろえて比べました（元のファイルはそのままです）`,
     /**
      * Page by page: pages whose lines have other widths or other dashes all
      * over (see repennedPages). What differs in the drawing itself is listed.

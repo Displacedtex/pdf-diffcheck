@@ -35,6 +35,7 @@ import {
 } from './registration';
 import { inReadingOrder } from './reading';
 import { mayBeSameSheet } from './files/arrange';
+import { turnBetween, turnedExtraction } from './turn';
 import { inFile } from './files/place';
 import { Shelf, joinedExtraction, type PartInfo } from './files/shelf';
 import { takeRepeats, withRepeats, type Absorbed, type RepeatIndex } from './repeats';
@@ -170,10 +171,22 @@ async function comparePage(
   legends: Record<'old' | 'new', (page: number) => Promise<Pool>>,
 ): Promise<{ page: PageReport; drafts: Draft[]; looks: { old: SheetLook; new: SheetLook }; texts: readonly TextEntity[] }> {
   // extract → visibility → normalize
-  const [oldContent, newContent] = await Promise.all([
+  let [oldContent, newContent] = await Promise.all([
     older.extract(oldPage),
     newer.extract(newPage),
   ]);
+  // One of them lies on its side: from here on it is a page that does not.
+  const turned = await turnBetween({ doc: older, page: oldPage, content: oldContent }, { doc: newer, page: newPage, content: newContent }, params);
+  if (turned) {
+    if (turned.old !== 0) {
+      older = turnedExtraction(older, new Map([[oldPage, turned.old]]));
+      oldContent = await older.extract(oldPage);
+    }
+    if (turned.new !== 0) {
+      newer = turnedExtraction(newer, new Map([[newPage, turned.new]]));
+      newContent = await newer.extract(newPage);
+    }
+  }
   for (const [side, content] of [['old', oldContent], ['new', newContent]] as const) {
     if (content.unplacedTexts > 0) {
       warnings.push(
@@ -619,6 +632,7 @@ async function comparePage(
     new: newPage,
     oldSize,
     newSize,
+    ...(turned ? { turned } : {}),
     ...(scan?.laid ? laidAs(scan.laying, registration, newSize) : { transform, registration }),
     ...(placedApart.length > 0 ? { apart: placedApart } : {}),
     alignment: { method: alignment.method, anchors: alignment.anchors, inliers: alignment.inliers },

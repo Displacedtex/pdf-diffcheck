@@ -75,6 +75,15 @@ export function useFind(docs: Record<Side, Doc>, rows: boolean, start: () => Rec
 
   // The text of the pages, kept as long as the two files are.
   const texts = useRef<Record<Side, FindPage[]>>({ old: [], new: [] });
+  const searched = useRef<{ query: Query | null; rows: boolean } & Record<Side, (readonly (readonly Rect[])[])[]>>({ query: null, rows, old: [], new: [] });
+  const readFrom = useRef(docs);
+  for (const of of SIDES) {
+    // Another document: a page was turned, and its words are elsewhere.
+    if (readFrom.current[of] === docs[of]) continue;
+    texts.current[of] = [];
+    searched.current[of] = [];
+  }
+  readFrom.current = docs;
   const [read, setRead] = useState(0);
   const total = docs.old.pages.length + docs.new.pages.length;
   const wanted = open && query !== null;
@@ -106,7 +115,6 @@ export function useFind(docs: Record<Side, Doc>, rows: boolean, start: () => Rec
 
   /** Where the page was when the words began to be typed: each letter more looks on from there, unless the reader went elsewhere meanwhile. */
   const from = useRef<Record<Side, number>>({ old: 0, new: 0 });
-  const searched = useRef<{ query: Query | null; rows: boolean } & Record<Side, (readonly (readonly Rect[])[])[]>>({ query: null, rows, old: [], new: [] });
   const [slice, setSlice] = useState(0);
   const { hits, more } = useMemo<{ hits: Record<Side, Pages>; more: boolean }>(() => {
     if (searched.current.query !== query || searched.current.rows !== rows) searched.current = { query, rows, old: [], new: [] };

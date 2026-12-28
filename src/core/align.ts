@@ -59,6 +59,8 @@ export interface Anchor {
   q: Point;
   /** New text size over old text size; 0 if unknown. */
   ratio: number;
+  /** Which way it runs on the old page, and on the new. */
+  angles: readonly [number, number];
 }
 
 export function anchorsOf(older: readonly TextEntity[], newer: readonly TextEntity[]): Anchor[] {
@@ -82,6 +84,7 @@ export function anchorsOf(older: readonly TextEntity[], newer: readonly TextEnti
       p: { x: o.at.x, y: o.at.y },
       q: { x: n.at.x, y: n.at.y },
       ratio: o.at.size > 0 && n.at.size > 0 ? n.at.size / o.at.size : 0,
+      angles: [o.at.angle, n.at.angle],
     });
   }
   return anchors;

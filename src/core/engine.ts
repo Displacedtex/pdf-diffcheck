@@ -5,6 +5,7 @@
 // Worker and in Node) and rendering (what the viewer shows).
 
 import type { Point, Rect, Size } from './geometry';
+import type { Quarters } from './turn';
 
 /** Page size in PDF points, after /Rotate and /UserUnit are applied. */
 export type PageSize = Size;
@@ -33,6 +34,8 @@ export interface RenderRegion {
   /** Top-left of the region in page points, origin at the page's top-left. */
   x: number;
   y: number;
+  /** The page is turned by this first, and the region is one of the page as it is then (see turn.ts). */
+  turn?: Quarters | undefined;
 }
 
 /**
@@ -56,8 +59,8 @@ export interface PdfDocument<TSurface> {
   /** When the file says it was made and last changed: two dropped together are put in order by them. */
   readonly dates: FileDates;
   render(surface: TSurface, region: RasterRegion): RenderJob;
-  /** The text of a page, in the order the file has it: to find words in (see find.ts). */
-  texts(pageIndex: number): Promise<PageText[]>;
+  /** The text of a page, in the order the file has it: to find words in (see find.ts); `turn`: as for a region. */
+  texts(pageIndex: number, turn?: Quarters): Promise<PageText[]>;
   /** Frees what the engine cached for a page that is no longer on screen. */
   release(pageIndex: number): void;
   close(): Promise<void>;
@@ -74,6 +77,8 @@ export interface PdfMark {
   /** Where it can be clicked; larger than the area where that is only a line. */
   at: readonly Rect[];
   comment: string | null;
+  /** The page is turned by this first, and the points are those of the page as it is then. */
+  turn?: Quarters;
 }
 
 export interface PdfEngine<TSurface> {
@@ -225,7 +230,8 @@ export interface FileDates {
 export interface ExtractionDocument {
   readonly pages: readonly PageSize[];
   readonly dates: FileDates;
-  extract(pageIndex: number): Promise<PageContent>;
+  /** `turn`: as if the page were turned by this in the file. */
+  extract(pageIndex: number, turn?: Quarters): Promise<PageContent>;
   /**
    * The picture of a region of a page as the viewer shows it, on white paper:
    * RGBA, width × height pixels, rows from the top.

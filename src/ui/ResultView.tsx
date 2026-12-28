@@ -15,6 +15,9 @@ import {
   picturedPages,
   scannedPages,
   repennedPages,
+  turnedPagesOf,
+  type PageReport,
+  type SidePages,
   throughTextPages,
   pagesOf,
   sidePagesOf,
@@ -32,6 +35,7 @@ import { eachOnce } from '../core/files/names';
 import { placeOf as placeInFiles, type InFiles } from '../core/files/place';
 import { zipOf } from '../core/files/zip';
 import { matchRecord } from '../core/resume';
+import { turnedDocument } from '../core/turn';
 import { markPdf } from '../engine/pdfjsEngine';
 import { draftLanguage, languageShown, messages, type Messages } from '../i18n';
 import { markedCount, type Comparison } from '../state/comparison';
@@ -105,6 +109,16 @@ export interface LoadedPdf {
   /** Opened for display. The pipeline reads the files on its own. */
   display: PdfDocument<HTMLCanvasElement>;
   pages: PdfDocument<HTMLCanvasElement>['pages'];
+}
+
+/** A file with those of its pages turned that were turned to be compared: the same object until another one was. */
+function useFacing(file: ReadySlot<LoadedPdf>, pages: readonly PageReport[], side: 'old' | 'new'): ReadySlot<LoadedPdf> {
+  const turns = turnedPagesOf({ pages })[side];
+  return useMemo(() => {
+    if (turns.size === 0) return file;
+    const display = turnedDocument(file.doc.display, turns);
+    return { ...file, doc: { ...file.doc, display, pages: display.pages } };
+  }, [file, JSON.stringify([...turns])]);
 }
 
 interface Props {
@@ -225,8 +239,8 @@ function overSheet(version: InFiles, page: number | null, name: SheetName | null
 
 /** States 2 and 3: the drawing right away, the list filling in page by page. */
 export function ResultView({
-  older,
-  newer,
+  older: oldFile,
+  newer: newFile,
   ordered,
   mode: asked,
   onMode,
@@ -246,11 +260,14 @@ export function ResultView({
   const { palette } = usePalette();
   const { paging, onPaging } = usePaging();
   // Neither changes while this page is there: another pair is another page (see App).
-  const comparedOld = useMemo(() => ({ name: older.name, files: older.doc.files }), [older]);
-  const comparedNew = useMemo(() => ({ name: newer.name, files: newer.doc.files }), [newer]);
+  const comparedOld = useMemo(() => ({ name: oldFile.name, files: oldFile.doc.files }), [oldFile]);
+  const comparedNew = useMemo(() => ({ name: newFile.name, files: newFile.doc.files }), [newFile]);
   /** What the versions, and their pages, are called by. */
-  const versions = useMemo<Versions>(() => ({ old: { name: older.name, parts: older.doc.parts }, new: { name: newer.name, parts: newer.doc.parts } }), [older, newer]);
+  const versions = useMemo<Versions>(() => ({ old: { name: oldFile.name, parts: oldFile.doc.parts }, new: { name: newFile.name, parts: newFile.doc.parts } }), [oldFile, newFile]);
   const { comparison, review, reviewAll, exported, restore, take, write } = useComparison(comparedOld, comparedNew, asked, back?.comparison);
+  // From here on they are as they were compared: a page that lay on its side is one that does not.
+  const older = useFacing(oldFile, comparison.pages, 'old');
+  const newer = useFacing(newFile, comparison.pages, 'new');
   // What the tool took the files for, where it was left to find out.
   const recognized = comparison.report?.recognized ?? comparison.recognized;
   /** The tool cannot tell how to compare the files: its user is asked, and nothing is compared until then. */
@@ -1360,6 +1377,11 @@ export function ResultView({
   const outlined = useMemo(() => (finished ? outlinedPages(finished) : null), [finished]);
   const pictured = useMemo(() => (finished ? picturedPages(finished) : null), [finished]);
   const scanned = useMemo(() => (finished ? scannedPages(finished) : null), [finished]);
+  const facing = useMemo<SidePages | null>(() => {
+    const turns = turnedPagesOf({ pages: comparison.pages });
+    const pages = { old: [...turns.old.keys()], new: [...turns.new.keys()] };
+    return pages.old.length + pages.new.length > 0 ? pages : null;
+  }, [comparison.pages]);
   const repenned = useMemo(() => (finished ? repennedPages(finished) : null), [finished]);
   const throughText = useMemo(() => (finished ? throughTextPages(finished) : null), [finished]);
   // The old file says it is the newer one: said as soon as both are open,
@@ -1663,6 +1685,7 @@ export function ResultView({
           pictured={pictured}
           scanned={scanned}
           onSideBySide={mode === 'side' ? null : () => changeView('side')}
+          facing={facing}
           repenned={repenned}
           throughText={throughText}
           timedOut={comparison.timedOut}

@@ -1,6 +1,6 @@
 import { type Point, type Rect, type Size } from '../core/geometry';
 import type { PdfMark } from '../core/engine';
-import { isOtherScan, type ChangeItem, type ChangeKind, type PageReport, type Report } from '../core/report';
+import { isOtherScan, turnedPagesOf, type ChangeItem, type ChangeKind, type PageReport, type Report } from '../core/report';
 import { flowMarkers } from './flowMarkers';
 import { largestFirst, markersFor, type Marker, type Side } from './markers';
 
@@ -258,7 +258,7 @@ function missingPage(item: ChangeItem, pages: readonly PageReport[], side: Side,
 /**
  * All the marks of one of the two files, for the items given: a page at a
  * time, the larger ones first, so that a small one on a large one can be
- * opened. `sizes`: of every page of that file.
+ * opened. `sizes`: of every page of that file, as it was compared.
  */
 export function pdfMarks(
   report: Pick<Report, 'mode' | 'pages'>,
@@ -297,10 +297,14 @@ export function pdfMarks(
     const item = comments.get(id);
     return item ? commentOf(item) : null;
   };
+  const turns = turnedPagesOf(report)[side];
   return [...byPage]
     .sort(([a], [b]) => a - b)
     .flatMap(([page, markers]) => {
       const size = sizes[page];
-      return size ? pageMarks(markers, page, size, colours, said) : [];
+      if (!size) return [];
+      const turn = turns.get(page);
+      const marks = pageMarks(markers, page, size, colours, said);
+      return turn === undefined ? marks : marks.map((mark) => ({ ...mark, turn }));
     });
 }

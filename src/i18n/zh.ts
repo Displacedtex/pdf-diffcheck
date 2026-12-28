@@ -266,6 +266,7 @@ export const zh: Messages = {
       ]
         .filter(Boolean)
         .join('。'),
+    turned: (pages, all = false) => `${sides(pages, all)}：新旧两版的图方向不同，已转到同一方向再比较（原文件没有改动）`,
     repenned: (pages, widths, dashes, all = false) =>
       `${sides(pages, all)}的线，整体换了${[widths && '粗细', dashes && '虚线的画法'].filter(Boolean).join('和')}，` +
       '多半是出图（打印）时的设置不同。只有这种差别的线没有列出来',

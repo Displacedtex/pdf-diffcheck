@@ -78,6 +78,8 @@ interface Props {
   outlined: SidePages | null;
   /** Page by page: pages that are a picture of their text (see picturedPages). */
   pictured: SidePages | null;
+  /** Page by page: pages that were turned to lie as the other version's do (see PageReport.turned). */
+  facing: SidePages | null;
   /** Page by page: pages whose lines have other widths or dashes all over, which is no item (see repennedPages). */
   repenned: { pages: SidePages; widths: boolean; dashes: boolean } | null;
   /** Page by page: pages where lines stop for a text in one version only, which is no item either (see throughTextPages). */
@@ -896,6 +898,13 @@ export function ChangeList(props: Props) {
             <p className="list-alert">
               {t.list.pictured(props.pictured, allPages)}
               {morePages(props.pictured)}
+            </p>
+          )}
+          {/* A sheet that lies the other way in its file: it is not shown as that opens elsewhere. */}
+          {props.facing && (
+            <p className="list-note">
+              {t.list.turned(props.facing, allPages)}
+              {morePages(props.facing)}
             </p>
           )}
           {/* Lines that are thicker all over the sheet: that this was seen, and is not in the list. The

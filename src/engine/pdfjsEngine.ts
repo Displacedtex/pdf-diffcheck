@@ -22,7 +22,9 @@ import {
   type RenderJob,
 } from '../core/engine';
 import { workerUrl } from '../worker/spawn';
+import type { Quarters } from '../core/turn';
 import { datesOf } from './pdfjsDates';
+import { facing } from './pdfjsFacing';
 import { writeMarks } from './pdfjsMarks';
 import { toRawText } from './pdfjsText';
 
@@ -76,7 +78,7 @@ class PdfjsDocument implements PdfDocument<HTMLCanvasElement> {
     // The transform also stretches downwards where asked (see RasterRegion).
     const task = page.render({
       canvas,
-      viewport: page.getViewport({ scale: region.scale }),
+      viewport: page.getViewport({ scale: region.scale, rotation: facing(page, region.turn) }),
       transform: [1, 0, 0, scaleY / region.scale, -region.x * region.scale, -region.y * scaleY],
     });
     const done = task.promise.then(
@@ -89,11 +91,11 @@ class PdfjsDocument implements PdfDocument<HTMLCanvasElement> {
     return { done, cancel: () => task.cancel() };
   }
 
-  async texts(pageIndex: number): Promise<PageText[]> {
+  async texts(pageIndex: number, turn?: Quarters): Promise<PageText[]> {
     const page = this.#proxies[pageIndex];
     if (!page) throw new RangeError(`No page ${pageIndex}`);
     const { items, styles } = await page.getTextContent({ disableNormalization: true });
-    const { transform } = page.getViewport({ scale: 1 });
+    const { transform } = page.getViewport({ scale: 1, rotation: facing(page, turn) });
     return items.flatMap((item) => {
       if (!('str' in item) || item.str === '') return [];
       const { str, bbox, angle, size } = toRawText(item, styles[item.fontName], transform);

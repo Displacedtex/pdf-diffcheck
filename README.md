@@ -7,7 +7,7 @@
 <p align="center"><a href="https://chichoarea.github.io/PDF-diffcheck/"><img src=".github/open-ja.svg" height="40" alt="ブラウザで開く"></a></p>
 
 <p align="center">
-<b>日本語</b>　<a href="README.en.md">English</a>　<a href="README.zh.md">中文</a>　<a href="LICENSE"><img align="absmiddle" src="https://img.shields.io/badge/license-Apache--2.0-1a63d1" alt="Apache License 2.0"></a>
+<b>日本語</b>　<a href="README.en.md">English</a>　<a href="README.zh.md">中文</a>　<a href="LICENSE"><img align="absmiddle" src=".github/license.svg" alt="Apache License 2.0"></a>
 </p>
 
 ![平面図の比較結果。変更された扉を旧版と見比べ、確認した項目に印を付けている](.github/readme-ja.gif)
@@ -111,7 +111,7 @@ AI を使う場合は、変更箇所の画像と文字、位置、図面番号�
 
 ## 開発
 
-[![test](https://img.shields.io/github/actions/workflow/status/chichoarea/PDF-diffcheck/ci.yml?branch=main&label=test)](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml)
+[![test](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml)
 
 Node.js 26 が必要です。
 
