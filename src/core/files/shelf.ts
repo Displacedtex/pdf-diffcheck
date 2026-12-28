@@ -97,9 +97,9 @@ export function joinedExtraction(parts: readonly PartInfo[], shelf: Shelf<Extrac
   return {
     pages,
     dates,
-    extract: (pageIndex) => {
+    extract: (pageIndex, turn) => {
       const { file, page } = at(pageIndex);
-      return shelf.use(file, (doc) => doc.extract(page));
+      return shelf.use(file, (doc) => doc.extract(page, turn));
     },
     rasterize: (region, width, height) => {
       const { file, page } = at(region.pageIndex);
@@ -136,9 +136,9 @@ export function joinedDocument<TSurface>(parts: readonly PartInfo[], shelf: Shel
       );
       return { done, cancel: () => cancel() };
     },
-    texts: (pageIndex) => {
+    texts: (pageIndex, turn) => {
       const { file, page } = at(pageIndex);
-      return shelf.use(file, (doc) => doc.texts(page));
+      return shelf.use(file, (doc) => doc.texts(page, turn));
     },
     release: (pageIndex) => {
       const { file, page } = at(pageIndex);

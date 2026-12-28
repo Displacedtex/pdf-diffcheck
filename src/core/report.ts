@@ -7,6 +7,7 @@ import type { Registration } from './registration';
 import { DEFAULT_PARAMS, type PipelineParams, type TextDiffParams } from './params';
 import { reflowOf, type Reflow } from './reflow';
 import type { Room } from './room';
+import type { Quarters, Turned } from './turn';
 
 // The Report JSON. It is the single source of truth: the list, the markers on
 // the drawing and every export read this and nothing else.
@@ -368,6 +369,13 @@ export interface PageReport {
   new: number | null;
   oldSize: Size | null;
   newSize: Size | null;
+  /**
+   * The two lie turned against each other in their files (see turn.ts): by how
+   * many quarters, clockwise, each was turned to be compared and is shown. The
+   * sizes, and every place on the page, are those of the page as it is then.
+   * Not there where neither was.
+   */
+  turned?: Turned;
   /** Maps old page coordinates onto the new page: what the pages are shown under. */
   transform: Similarity;
   /**
@@ -854,6 +862,12 @@ export function repennedPages(
     widths: found.some(({ pens }) => pens!.widths),
     dashes: found.some(({ pens }) => pens!.dashes),
   };
+}
+
+/** Page by page: the pages of each file that were turned to lie as the other's do (see PageReport.turned), and by how much. */
+export function turnedPagesOf(report: { pages: readonly Pick<PageReport, 'old' | 'new' | 'turned'>[] }): Record<'old' | 'new', Map<number, Quarters>> {
+  const of = (side: 'old' | 'new') => new Map(report.pages.flatMap((page) => (page[side] !== null && page.turned?.[side] ? [[page[side], page.turned[side]] as const] : [])));
+  return { old: of('old'), new: of('new') };
 }
 
 /**

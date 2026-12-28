@@ -7,7 +7,7 @@
 <p align="center"><a href="https://chichoarea.github.io/PDF-diffcheck/"><img src=".github/open-en.svg" height="40" alt="Open in your browser"></a></p>
 
 <p align="center">
-<a href="README.md">日本語</a>　<b>English</b>　<a href="README.zh.md">中文</a>　<a href="LICENSE"><img align="absmiddle" src="https://img.shields.io/badge/license-Apache--2.0-1a63d1" alt="Apache License 2.0"></a>
+<a href="README.md">日本語</a>　<b>English</b>　<a href="README.zh.md">中文</a>　<a href="LICENSE"><img align="absmiddle" src=".github/license.svg" alt="Apache License 2.0"></a>
 </p>
 
 ![Two revisions of a floor plan compared: a door is checked against the old version, and items are marked off](.github/readme-en.gif)
@@ -111,7 +111,7 @@ It can miss things. Try it first on two files where you already know what change
 
 ## Development
 
-[![test](https://img.shields.io/github/actions/workflow/status/chichoarea/PDF-diffcheck/ci.yml?branch=main&label=test)](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml)
+[![test](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml)
 
 Needs Node.js 26.
 

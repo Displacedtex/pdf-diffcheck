@@ -278,6 +278,8 @@ export const en: Messages = {
       ]
         .filter(Boolean)
         .join('. '),
+    turned: (pages, all = false) =>
+      `On ${sides(pages, all)}, the sheet faces another way than in the other version. It was turned to match before comparing (your file is not changed)`,
     repenned: (pages, widths, dashes, all = false) =>
       `On ${sides(pages, all)}, the ${[widths && 'line widths', dashes && 'dash patterns'].filter(Boolean).join(' and ')} differ throughout, ` +
       'most likely because of the plot (print) settings. Lines that differ only in this are not listed',

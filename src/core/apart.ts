@@ -195,7 +195,7 @@ function candidatesFor(older: Marks, newer: Marks, params: AlignParams): Registr
   for (const { text } of older.texts) often.set(text, (often.get(text) ?? 0) + 1);
   const pairs = older.texts.flatMap((p) => {
     const there = byText.get(p.text) ?? [];
-    return there.length > MAX_ALIKE || often.get(p.text)! > MAX_ALIKE ? [] : there.map((q) => ({ p, q, ratio: p.size > 0 && q.size > 0 ? q.size / p.size : 1 }));
+    return there.length > MAX_ALIKE || often.get(p.text)! > MAX_ALIKE ? [] : there.map((q) => ({ p, q, ratio: p.size > 0 && q.size > 0 ? q.size / p.size : 1, angles: [p.angle, q.angle] as const }));
   });
   const uniform = (scale: number, { p, q }: { p: Point; q: Point }) => add({ scaleX: scale, scaleY: scale, dx: q.x - p.x * scale, dy: q.y - p.y * scale });
   const some = someOf(pairs, MAX_LABEL_PAIRS);

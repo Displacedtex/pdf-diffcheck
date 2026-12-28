@@ -2,6 +2,7 @@ import type { getDocument } from 'pdfjs-dist';
 import type { PdfMark } from '../core/engine';
 import type { Point, Rect } from '../core/geometry';
 import { toOpenError } from './openError';
+import { facing } from './pdfjsFacing';
 
 // Writes marks into a PDF as highlights, by what pdf.js has for its own
 // editor. It adds them after the end of the file, and leaves every byte
@@ -34,9 +35,9 @@ export async function writeMarks(
     let count = 0;
     for (const [pageIndex, ofPage] of byPage) {
       const page = await doc.getPage(pageIndex + 1);
-      const viewport = page.getViewport({ scale: 1 });
-      const toFile = ({ x, y }: Point) => viewport.convertToPdfPoint(x, y) as [number, number];
-      for (const { color, shapes, at, comment } of ofPage) {
+      for (const { color, shapes, at, comment, turn } of ofPage) {
+        const viewport = page.getViewport({ scale: 1, rotation: facing(page, turn) });
+        const toFile = ({ x, y }: Point) => viewport.convertToPdfPoint(x, y) as [number, number];
         const outlines = shapes.map((shape) => shape.flatMap(toFile));
         // The corners in the order readers have them: along the top, then along the foot.
         const quadPoints = at.flatMap(({ x, y, width, height }: Rect) =>

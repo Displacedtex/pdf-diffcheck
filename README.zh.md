@@ -7,7 +7,7 @@
 <p align="center"><a href="https://chichoarea.github.io/PDF-diffcheck/"><img src=".github/open-zh.svg" height="40" alt="在线使用"></a></p>
 
 <p align="center">
-<a href="README.md">日本語</a>　<a href="README.en.md">English</a>　<b>中文</b>　<a href="LICENSE"><img align="absmiddle" src="https://img.shields.io/badge/license-Apache--2.0-1a63d1" alt="Apache License 2.0"></a>
+<a href="README.md">日本語</a>　<a href="README.en.md">English</a>　<b>中文</b>　<a href="LICENSE"><img align="absmiddle" src=".github/license.svg" alt="Apache License 2.0"></a>
 </p>
 
 ![平面图的对比结果：切换到旧版查看门的改动，然后逐项标记](.github/readme-zh.gif)
@@ -111,7 +111,7 @@ AI 没有把握的说明会标上“待核对”，在清单中以“?”表示�
 
 ## 开发
 
-[![test](https://img.shields.io/github/actions/workflow/status/chichoarea/PDF-diffcheck/ci.yml?branch=main&label=test)](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml)
+[![test](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chichoarea/PDF-diffcheck/actions/workflows/ci.yml)
 
 需要 Node.js 26。
 

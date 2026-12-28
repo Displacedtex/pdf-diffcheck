@@ -56,6 +56,14 @@ describe('writeMarks', () => {
     expect([Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]).toEqual([100, 50, 160, 70]);
   });
 
+  it('finds the place on a page that was turned to be compared, and leaves the page as it lies', async () => {
+    const out = await write(buildPdf([page()]), [mark({ turn: 1 })]);
+    const [found] = await annotationsOf(out);
+    const [ax, ay, bx, by] = found!.at as [number, number, number, number];
+    // 100…160 across and 50…70 down, on the page turned a quarter clockwise.
+    expect([Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]).toEqual([50, Math.round(A3.height - 160), 70, Math.round(A3.height - 100)]);
+  });
+
   it('marks a file that is protected against changes', async () => {
     const out = await write(buildPdf([page()], { ownerPassword: 'owner' }), [mark()]);
     expect(await annotationsOf(out)).toMatchObject([{ says: '#1 2,275 → 2,730\nメモ：確認' }]);

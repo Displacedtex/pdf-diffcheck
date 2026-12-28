@@ -306,6 +306,26 @@ export interface ResidualParams {
 }
 
 /** Two scans of a page (see scan/compare.ts). Lengths are in points. */
+/** How it is found that one page of a pair lies turned against the other (see turn.ts). */
+export interface TurnParams {
+  /** Fewer texts than this that both pages have once: it is told by what is drawn on them. */
+  minTexts: number;
+  /** At least this share of them run another way by the same… */
+  textShare: number;
+  /** …give or take this (degrees). */
+  slack: number;
+  /** Fewer paths than this on one of them: by how they look, not by their lines. */
+  minPaths: number;
+  /** The pictures: so many pixels along the longer side… */
+  pixels: number;
+  /** …as so many squares across and down. */
+  squares: number;
+  /** Turned right the two pages are at least this much alike (−1…1)… */
+  alike: number;
+  /** …and by this much more than turned any other way. */
+  clearly: number;
+}
+
 export interface ScanParams {
   /** A page whose pictures cover at least this share of it, in both files, may be a scan. */
   pictured: number;
@@ -804,6 +824,7 @@ export interface PipelineParams {
   pairing: PairingParams;
   normalize: NormalizeParams;
   align: AlignParams;
+  turn: TurnParams;
   text: TextDiffParams;
   visibility: VisibilityParams;
   strokes: StrokeParams;
@@ -831,6 +852,7 @@ export const DEFAULT_PARAMS: PipelineParams = {
     spaceGap: 0.2,
     lineTolerance: 0.1,
   },
+  turn: { minTexts: 3, textShare: 0.6, slack: 5, minPaths: 50, pixels: 480, squares: 48, alike: 0.5, clearly: 0.15 },
   align: {
     minAnchors: 3,
     inlierTolerance: 0.5,
