@@ -1,0 +1,109 @@
+%PDF-1.5
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [9 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiKakuGo-W5 /Encoding /UniJIS-UTF16-H /DescendantFonts [5 0 R] >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiKakuGo-W5 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /FontDescriptor 6 0 R /DW 1000 >>
+endobj
+6 0 obj
+<< /Type /FontDescriptor /FontName /HeiseiKakuGo-W5 /Flags 4 /FontBBox [-92 -250 1010 922] /ItalicAngle 0 /Ascent 752 /Descent -271 /CapHeight 737 /StemV 114 >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiKakuGo-W5 /Encoding /UniJIS-UTF16-V /DescendantFonts [5 0 R] >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1190.551 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 7 0 R /F4 8 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 2391 >>
+stream
+1.4 w
+52.846 14.096 1133.858 785.197 re S
+0.7 w
+704.815 14.096 481.89 102.047 re S
+704.815 65.12 m 1186.705 65.12 l S
+1030.799 14.096 m 1030.799 116.144 l S
+1107.335 65.12 m 1107.335 116.144 l S
+BT /F1 6 Tf 1 0 0 1 713.319 100.553 Tm (PROJECT) Tj ET
+BT /F1 10 Tf 1 0 0 1 713.319 76.459 Tm (CEDAR RIDGE WORKSHOP) Tj ET
+BT /F1 6 Tf 1 0 0 1 1039.303 100.553 Tm (SCALE) Tj ET
+BT /F1 8 Tf 1 0 0 1 1039.303 76.459 Tm (1:100) Tj ET
+BT /F1 6 Tf 1 0 0 1 1115.839 100.553 Tm (DATE) Tj ET
+BT /F1 7 Tf 1 0 0 1 1115.839 76.459 Tm (2026-06-15 REV A) Tj ET
+BT /F1 6 Tf 1 0 0 1 713.319 49.53 Tm (SHEET TITLE) Tj ET
+BT /F1 11 Tf 1 0 0 1 713.319 25.435 Tm (FOUNDATION PLAN) Tj ET
+BT /F1 6 Tf 1 0 0 1 1039.303 49.53 Tm (SHEET NO.) Tj ET
+BT /F1 12 Tf 1 0 0 1 1039.303 25.435 Tm (S-102) Tj ET
+0.2 w
+[6 2 1 2] 0 d
+160.563 178.506 m 160.563 609.372 l S
+279.618 178.506 m 279.618 609.372 l S
+398.673 178.506 m 398.673 609.372 l S
+517.728 178.506 m 517.728 609.372 l S
+636.783 178.506 m 636.783 609.372 l S
+132.217 206.852 m 665.13 206.852 l S
+132.217 331.577 m 665.13 331.577 l S
+132.217 456.301 m 665.13 456.301 l S
+132.217 581.026 m 665.13 581.026 l S
+[] 0 d
+BT /F1 8 Tf 1 0 0 1 154.894 617.876 Tm (A) Tj ET
+BT /F1 8 Tf 1 0 0 1 273.949 617.876 Tm (B) Tj ET
+BT /F1 8 Tf 1 0 0 1 393.004 617.876 Tm (C) Tj ET
+BT /F1 8 Tf 1 0 0 1 512.059 617.876 Tm (D) Tj ET
+BT /F1 8 Tf 1 0 0 1 631.114 617.876 Tm (E) Tj ET
+BT /F1 8 Tf 1 0 0 1 115.209 202.6 Tm (1) Tj ET
+BT /F1 8 Tf 1 0 0 1 115.209 327.325 Tm (2) Tj ET
+BT /F1 8 Tf 1 0 0 1 115.209 452.049 Tm (3) Tj ET
+BT /F1 8 Tf 1 0 0 1 115.209 576.774 Tm (4) Tj ET
+0.55 w
+160.563 206.852 476.22 374.173 re S
+165.098 211.388 467.15 365.102 re S
+398.673 206.852 m 398.673 581.026 l S
+160.563 331.577 m 636.783 331.577 l S
+BT /F1 8 Tf 1 0 0 1 194.579 257.876 Tm (LOBBY 101) Tj ET
+BT /F1 8 Tf 1 0 0 1 432.689 257.876 Tm (OFFICE 102) Tj ET
+BT /F1 8 Tf 1 0 0 1 194.579 490.317 Tm (MEETING 103) Tj ET
+BT /F1 8 Tf 1 0 0 1 432.689 490.317 Tm (STORAGE 104) Tj ET
+0.2 w
+160.563 161.498 m 636.783 161.498 l S
+160.563 156.396 m 160.563 166.6 l S
+BT /F1 7 Tf 1 0 0 1 205.917 165.75 Tm (4200) Tj ET
+279.618 156.396 m 279.618 166.6 l S
+BT /F1 7 Tf 1 0 0 1 324.972 165.75 Tm (4800) Tj ET
+398.673 156.396 m 398.673 166.6 l S
+BT /F1 7 Tf 1 0 0 1 444.028 165.75 Tm (4200) Tj ET
+517.728 156.396 m 517.728 166.6 l S
+BT /F1 7 Tf 1 0 0 1 563.083 165.75 Tm (4200) Tj ET
+636.783 156.396 m 636.783 166.6 l S
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000212 00000 n 
+0000000339 00000 n 
+0000000525 00000 n 
+0000000701 00000 n 
+0000000796 00000 n 
+0000000923 00000 n 
+0000001088 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+3532
+%%EOF

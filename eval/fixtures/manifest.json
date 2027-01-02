@@ -1,0 +1,383 @@
+[
+  {
+    "id": "01-moved-element",
+    "title": "Moved element (equipment pad + tag relocated across bay)",
+    "oldFile": "01-moved-element-old.pdf",
+    "newFile": "01-moved-element-new.pdf",
+    "oldBytes": 3979,
+    "newBytes": 3979,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "A-101",
+        "new": "A-101"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "moved-pad-geometry",
+        "description": "AHU-1 equipment pad vector assembly moved (+44mm Y)",
+        "target": "stroke",
+        "acceptableKinds": [
+          "moved",
+          "changed",
+          "removed",
+          "added"
+        ]
+      },
+      {
+        "id": "moved-pad-label",
+        "description": "AHU-1 text label moved with pad",
+        "target": "text",
+        "acceptableKinds": [
+          "moved"
+        ],
+        "matchText": "AHU-1"
+      }
+    ]
+  },
+  {
+    "id": "02-deleted-element",
+    "title": "Deleted element (structural X-brace B-2 removed)",
+    "oldFile": "02-deleted-element-old.pdf",
+    "newFile": "02-deleted-element-new.pdf",
+    "oldBytes": 4086,
+    "newBytes": 3951,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "S-101",
+        "new": "S-101"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "deleted-brace-geometry",
+        "description": "X-brace diagonal strokes removed in bay D-E / 3-4",
+        "target": "stroke",
+        "acceptableKinds": [
+          "removed"
+        ]
+      },
+      {
+        "id": "deleted-brace-label",
+        "description": "BRACE B-2 label removed",
+        "target": "text",
+        "acceptableKinds": [
+          "removed"
+        ],
+        "matchText": "BRACE B-2"
+      }
+    ]
+  },
+  {
+    "id": "03-added-note",
+    "title": "Added note (new numbered general note item 5)",
+    "oldFile": "03-added-note-old.pdf",
+    "newFile": "03-added-note-new.pdf",
+    "oldBytes": 4362,
+    "newBytes": 4467,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "A-102",
+        "new": "A-102"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "added-note-5",
+        "description": "Note 5 added under GENERAL NOTES",
+        "target": "text",
+        "acceptableKinds": [
+          "added"
+        ],
+        "matchText": "CORRIDOR WALLS"
+      }
+    ]
+  },
+  {
+    "id": "04-changed-table-qty",
+    "title": "Changed table quantity (MEMBER SCHEDULE row G2 QTY 10 -> 14)",
+    "oldFile": "04-changed-table-qty-old.pdf",
+    "newFile": "04-changed-table-qty-new.pdf",
+    "oldBytes": 5910,
+    "newBytes": 5910,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "S-201",
+        "new": "S-201"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "table-qty-g2",
+        "description": "MEMBER SCHEDULE [G2] x [QTY]: 10 -> 14",
+        "target": "table",
+        "acceptableKinds": [
+          "changed"
+        ],
+        "matchOld": "10",
+        "matchNew": "14"
+      }
+    ]
+  },
+  {
+    "id": "05-renumbered-sheet",
+    "title": "Renumbered sheet (3-sheet set; page 2 renumbered A-102 -> A-103)",
+    "oldFile": "05-renumbered-sheet-old.pdf",
+    "newFile": "05-renumbered-sheet-new.pdf",
+    "oldBytes": 10225,
+    "newBytes": 10225,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "A-101",
+        "new": "A-101"
+      },
+      {
+        "old": "A-102",
+        "new": "A-103"
+      },
+      {
+        "old": "A-201",
+        "new": "A-201"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "renumbered-a102-a103",
+        "description": "Title block SHEET NO. changed A-102 -> A-103 on page 2",
+        "page": 1,
+        "target": "text",
+        "acceptableKinds": [
+          "changed"
+        ],
+        "matchOld": "A-102",
+        "matchNew": "A-103"
+      }
+    ]
+  },
+  {
+    "id": "06-inserted-page",
+    "title": "Inserted page (A-102 inserted between A-101 and A-201; A-201 dim edited)",
+    "oldFile": "06-inserted-page-old.pdf",
+    "newFile": "06-inserted-page-new.pdf",
+    "oldBytes": 10222,
+    "newBytes": 13253,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ],
+      [
+        null,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "A-101",
+        "new": "A-101"
+      },
+      {
+        "old": null,
+        "new": "A-102"
+      },
+      {
+        "old": "A-201",
+        "new": "A-201"
+      },
+      {
+        "old": "A-301",
+        "new": "A-301"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "inserted-page-a102",
+        "description": "New page A-102 reported as added page",
+        "page": 1,
+        "target": "page",
+        "acceptableKinds": [
+          "added"
+        ]
+      },
+      {
+        "id": "post-insert-dim-change",
+        "description": "Dimension 4200 -> 4600 detected on shifted A-201",
+        "page": 2,
+        "target": "text",
+        "acceptableKinds": [
+          "changed"
+        ],
+        "matchOld": "4200",
+        "matchNew": "4600"
+      }
+    ]
+  },
+  {
+    "id": "07-shifted-sheet",
+    "title": "Shifted sheet (whole-sheet offset +24.5pt, -14.25pt + 1 dim change)",
+    "oldFile": "07-shifted-sheet-old.pdf",
+    "newFile": "07-shifted-sheet-new.pdf",
+    "oldBytes": 3808,
+    "newBytes": 3818,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "S-102",
+        "new": "S-102"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "shifted-dim-change",
+        "description": "Dimension 4200 -> 4800 detected after translation registration",
+        "target": "text",
+        "acceptableKinds": [
+          "changed"
+        ],
+        "matchOld": "4200",
+        "matchNew": "4800"
+      }
+    ]
+  },
+  {
+    "id": "08-rescaled-sheet",
+    "title": "Rescaled sheet (whole-sheet 0.94x scale + shift + 1 dim change)",
+    "oldFile": "08-rescaled-sheet-old.pdf",
+    "newFile": "08-rescaled-sheet-new.pdf",
+    "oldBytes": 3807,
+    "newBytes": 3920,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "S-103",
+        "new": "S-103"
+      }
+    ],
+    "expectedChanges": [
+      {
+        "id": "rescaled-dim-change",
+        "description": "Dimension 4200 -> 5100 detected after scale+shift registration",
+        "target": "text",
+        "acceptableKinds": [
+          "changed"
+        ],
+        "matchOld": "4200",
+        "matchNew": "5100"
+      }
+    ]
+  },
+  {
+    "id": "09-unchanged-sheet",
+    "title": "Unchanged sheet (identical drawing + schedule, expect zero diffs)",
+    "oldFile": "09-unchanged-sheet-old.pdf",
+    "newFile": "09-unchanged-sheet-new.pdf",
+    "oldBytes": 5136,
+    "newBytes": 5136,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "A-101",
+        "new": "A-101"
+      }
+    ],
+    "expectedChanges": []
+  },
+  {
+    "id": "10-reordered-sheets",
+    "title": "Reordered sheets (limit probe: A-101, A-102, A-201 -> A-101, A-201, A-102)",
+    "oldFile": "10-reordered-sheets-old.pdf",
+    "newFile": "10-reordered-sheets-new.pdf",
+    "oldBytes": 10225,
+    "newBytes": 10225,
+    "expectedPairs": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        1
+      ]
+    ],
+    "expectedSheets": [
+      {
+        "old": "A-101",
+        "new": "A-101"
+      },
+      {
+        "old": "A-102",
+        "new": "A-102"
+      },
+      {
+        "old": "A-201",
+        "new": "A-201"
+      }
+    ],
+    "expectedChanges": []
+  }
+]
